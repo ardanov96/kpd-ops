@@ -181,11 +181,11 @@ export default function OverviewClient({
     return data
   }, [recentTx, selectedKurir, filterMode, selectedPeriode, selectedTahun])
 
-  // Gabungan transaksi & dokumen terkini (Lion STT + JNE Packing List)
+  // Gabungan transaksi & dokumen terkini (STT Resi Ekspedisi + JNE Packing List)
   const recentCombined = useMemo(() => {
     const list: Array<{
       id: string
-      kurir_kode: 'LION' | 'JNE'
+      kurir_kode: string
       kurir_nama: string
       kurir_warna: string
       nomor_dokumen: string
@@ -200,13 +200,16 @@ export default function OverviewClient({
     }> = []
 
     filteredRecentTx.slice(0, 50).forEach((t: any, index: number) => {
+      const kKode = t.kurir?.kode || 'LION'
+      const kNama = t.kurir?.nama || 'Lion Parcel'
+      const kWarna = t.kurir?.warna || '#f97316'
       list.push({
         // Fallback memakai index (bukan Math.random) supaya key React stabil
         // antar-render dan tidak memicu remount komponen baris.
-        id: `lion-${t.id || t.nomor_stt || `idx-${index}`}`,
-        kurir_kode: 'LION',
-        kurir_nama: 'Lion Parcel',
-        kurir_warna: '#f97316',
+        id: `${kKode.toLowerCase()}-${t.id || t.nomor_stt || `idx-${index}`}`,
+        kurir_kode: kKode,
+        kurir_nama: kNama,
+        kurir_warna: kWarna,
         nomor_dokumen: t.nomor_stt || t.no_resi || '—',
         tanggal: toDateStr(t.tanggal),
         detail: [t.nama_produk, t.kota_tujuan].filter(Boolean).join(' · ') || '—',
@@ -333,6 +336,37 @@ export default function OverviewClient({
       .sort((a, b) => a[0].localeCompare(b[0]))
       .map(([date, d]) => ({ date: date.slice(5), count: d.count, omzet: d.omzet }))
 
+    // Ringkasan dinamis per kurir (mengelompokkan semua kurir non-JNE dari transaksi + JNE)
+    const txByKurir: Record<string, {
+      kode: string
+      nama: string
+      warna: string
+      paket: number
+      omzet: number
+      diskon: number
+      penalty: number
+    }> = {}
+
+    filteredGrandTotal.forEach((d: any) => {
+      const kKode = d.kurir?.kode || 'LION'
+      const kNama = d.kurir?.nama || 'Lion Parcel'
+      const kWarna = d.kurir?.warna || '#f97316'
+      if (!txByKurir[kKode]) {
+        txByKurir[kKode] = {
+          kode: kKode,
+          nama: kNama,
+          warna: kWarna,
+          paket: 0,
+          omzet: 0,
+          diskon: 0,
+          penalty: kKode === 'LION' ? totalPenalty : 0,
+        }
+      }
+      txByKurir[kKode].paket += 1
+      txByKurir[kKode].omzet += num(d.total_biaya)
+      txByKurir[kKode].diskon += num(d.diskon_booking)
+    })
+
     let kurirSummaryList: any[] = []
     if (selectedKurir === 'JNE') {
       kurirSummaryList = [{
@@ -345,25 +379,14 @@ export default function OverviewClient({
         plCount: jneTotalPL,
         totalNet: jneTotalNet,
       }]
-    } else if (selectedKurir === 'LION') {
-      kurirSummaryList = [{
-        nama: 'Lion Parcel',
-        warna: '#f97316',
-        paket: filteredGrandTotal.length,
-        omzet: lionOmzet,
-        diskon: lionDiskon,
-        penalty: totalPenalty,
-      }]
+    } else if (selectedKurir) {
+      const target = txByKurir[selectedKurir]
+      if (target) {
+        kurirSummaryList = [target]
+      }
     } else {
       kurirSummaryList = [
-        {
-          nama: 'Lion Parcel',
-          warna: '#f97316',
-          paket: filteredGrandTotal.length,
-          omzet: lionOmzet,
-          diskon: lionDiskon,
-          penalty: totalPenalty,
-        },
+        ...Object.values(txByKurir),
         {
           nama: 'JNE Express',
           warna: '#ef4444',
@@ -1320,12 +1343,12 @@ export default function OverviewClient({
                         <td style={{ padding: '10px 16px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{
-                              background: r.kurir_kode === 'LION' ? '#f9731620' : '#ef444420',
-                              color: r.kurir_kode === 'LION' ? '#f97316' : '#ef4444',
-                              border: `1px solid ${r.kurir_kode === 'LION' ? '#f9731640' : '#ef444440'}`,
+                              background: `${r.kurir_warna || '#f97316'}20`,
+                              color: r.kurir_warna || '#f97316',
+                              border: `1px solid ${r.kurir_warna || '#f97316'}40`,
                               padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap'
                             }}>
-                              {r.kurir_kode === 'LION' ? 'STT LION' : 'PL JNE'}
+                              {r.kurir_kode === 'JNE' ? 'PL JNE' : `STT ${r.kurir_kode}`}
                             </span>
                             <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#f1f5f9' }}>{r.nomor_dokumen}</span>
                           </div>
@@ -1342,7 +1365,7 @@ export default function OverviewClient({
                         <td style={{ padding: '10px 16px', color: '#94a3b8', fontSize: 12 }}>{r.detail}</td>
                         <td style={{ padding: '10px 16px', color: '#94a3b8' }}>{r.koli} koli · {r.berat.toLocaleString('id-ID')} kg</td>
                         <td style={{ padding: '10px 16px' }}>
-                          {r.kurir_kode === 'LION' ? (
+                          {r.kurir_kode !== 'JNE' ? (
                             <span style={{ color: STATUS_COLOR[r.status] || '#64748b', fontWeight: 700, fontSize: 12 }}>{r.status}</span>
                           ) : (
                             <span style={{

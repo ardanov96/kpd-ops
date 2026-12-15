@@ -16,14 +16,12 @@ export default async function TransaksiPage({
   let kurirList: any[] = []
   let selectedKurirData: any = null
   let isJNE = false
-  let isLion = false
 
   try {
     const kurirRes = await query('SELECT id, kode, nama, warna FROM kurir WHERE aktif IS NOT FALSE ORDER BY nama ASC')
     kurirList = kurirRes.rows
     selectedKurirData = kurirList.find((k) => k.kode === params.kurir)
     isJNE = selectedKurirData?.kode === 'JNE'
-    isLion = selectedKurirData?.kode === 'LION'
   } catch (e) {
     console.error('Error fetching kurir:', e)
   }
@@ -32,10 +30,10 @@ export default async function TransaksiPage({
     kurirList = [
       { id: '00000000-0000-0000-0000-000000000010', kode: 'LION', nama: 'Lion Parcel', warna: '#f97316' },
       { id: '00000000-0000-0000-0000-000000000020', kode: 'JNE', nama: 'JNE Express', warna: '#ef4444' },
+      { id: '00000000-0000-0000-0000-000000000030', kode: 'CHOIR', nama: 'Choir Express', warna: '#a855f7' },
     ]
     selectedKurirData = kurirList.find((k) => k.kode === params.kurir)
     isJNE = selectedKurirData?.kode === 'JNE'
-    isLion = selectedKurirData?.kode === 'LION'
   }
 
   // ─── Khusus JNE: Jika tab JNE dipilih spesifik, tampilkan tabel detail Packing List ───
@@ -116,10 +114,15 @@ export default async function TransaksiPage({
     )
   }
 
-  // ─── Semua Ekspedisi (Gabungan Lion Parcel & JNE) ATAU Lion Parcel Spesifik ───
+  // ─── Semua Ekspedisi (Gabungan tabel transaksi + JNE) ATAU Kurir non-JNE Spesifik (Lion, Choir, dll) ───
   const sqlParams: any[] = []
   const tWhere = ['1=1']
   const jWhere = ['1=1']
+
+  if (selectedKurirData && !isJNE) {
+    sqlParams.push(selectedKurirData.id)
+    tWhere.push(`t.kurir_id = $${sqlParams.length}`)
+  }
 
   if (params.periode) {
     if (/^\d{4}-\d{2}$/.test(params.periode)) {
@@ -155,7 +158,7 @@ export default async function TransaksiPage({
   let unionQuery = ''
   let summaryQuery = ''
 
-  if (isLion) {
+  if (selectedKurirData && !isJNE) {
     unionQuery = `
       SELECT 
         t.id, t.tanggal, t.nomor_stt,
@@ -173,12 +176,13 @@ export default async function TransaksiPage({
       SELECT t.total_biaya, t.diskon_booking, t.diskon_asuransi, t.diskon_forward_rate, 
              t.potongan, t.biaya_asuransi, t.nama_produk, t.komoditas, t.status,
              to_char(t.tanggal, 'YYYY-MM') as periode,
-             'LION' as kurir_kode
+             k.kode as kurir_kode
       FROM transaksi t
+      JOIN kurir k ON k.id = t.kurir_id
       WHERE ${tWhereStr}
     `
   } else {
-    // Default: Semua Ekspedisi (Lion Parcel + JNE Express)
+    // Default: Semua Ekspedisi (transaksi + JNE Express)
     unionQuery = `
       SELECT 
         t.id, t.tanggal, t.nomor_stt,
@@ -217,8 +221,9 @@ export default async function TransaksiPage({
       SELECT t.total_biaya, t.diskon_booking, t.diskon_asuransi, t.diskon_forward_rate, 
              t.potongan, t.biaya_asuransi, t.nama_produk, t.komoditas, t.status,
              to_char(t.tanggal, 'YYYY-MM') as periode,
-             'LION' as kurir_kode
+             k.kode as kurir_kode
       FROM transaksi t
+      JOIN kurir k ON k.id = t.kurir_id
       WHERE ${tWhereStr}
 
       UNION ALL

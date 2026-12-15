@@ -14,7 +14,7 @@ export const TIPE_AKUN = ['INCOME', 'EXPENSE', 'ASSET', 'LIABILITY', 'EQUITY'] a
 export const JENIS_PAJAK = ['PPH_FINAL_05'] as const
 export const FORM_SPT_OPTIONS = ['1770S3', '1770S', '1771'] as const
 export const METODE_PPH_OPTIONS = ['FINAL_05'] as const
-export const KURIR_KODE = ['LION', 'JNE', 'JNT', 'WAHANA'] as const
+export const KURIR_KODE = ['LION', 'JNE', 'JNT', 'WAHANA', 'CHOIR'] as const
 export const USER_ROLES = ['owner', 'admin', 'staff'] as const
 export const TRANSAKSI_STATUS = ['POD', 'CNX', 'PENDING', 'TRANSIT', 'RETURN'] as const
 

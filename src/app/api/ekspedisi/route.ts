@@ -30,20 +30,22 @@ export async function GET() {
 
     let res = await query('SELECT * FROM kurir ORDER BY nama ASC')
 
-    // 2. Jika database kurir masih kosong, otomatis seed 2 default franchise (LION & JNE)
-    if (res.rows.length === 0) {
+    // 2. Pastikan default franchise (LION, JNE, CHOIR) tersedia jika belum ada di tabel kurir
+    const existingKodes = new Set(res.rows.map((r: any) => String(r.kode || '').toUpperCase()))
+    const missingDefault =
+      !existingKodes.has('LION') ||
+      !existingKodes.has('JNE') ||
+      !existingKodes.has('CHOIR')
+
+    if (missingDefault) {
       try {
         await query(`
           INSERT INTO kurir (id, kode, nama, warna, portal_url, keterangan, aktif)
           VALUES
             ('00000000-0000-0000-0000-000000000010', 'LION', 'Lion Parcel', '#f97316', 'https://genesis.lionparcel.com', 'Franchise Ekspedisi Lion Parcel (Genesis)', true),
-            ('00000000-0000-0000-0000-000000000020', 'JNE', 'JNE Express', '#ef4444', 'https://myjne.jne.co.id', 'Franchise Ekspedisi JNE Express (MyJNE)', true)
-          ON CONFLICT (kode) DO UPDATE SET
-            nama = EXCLUDED.nama,
-            warna = EXCLUDED.warna,
-            portal_url = COALESCE(kurir.portal_url, EXCLUDED.portal_url),
-            keterangan = COALESCE(kurir.keterangan, EXCLUDED.keterangan),
-            aktif = true;
+            ('00000000-0000-0000-0000-000000000020', 'JNE', 'JNE Express', '#ef4444', 'https://myjne.jne.co.id', 'Franchise Ekspedisi JNE Express (MyJNE)', true),
+            ('00000000-0000-0000-0000-000000000030', 'CHOIR', 'Choir Express', '#a855f7', NULL, 'Franchise Ekspedisi Choir Express', true)
+          ON CONFLICT (kode) DO NOTHING;
         `)
         res = await query('SELECT * FROM kurir ORDER BY nama ASC')
       } catch (seedErr) {

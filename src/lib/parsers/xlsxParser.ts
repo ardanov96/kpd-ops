@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx'
+import { extractChoirRawRows, parseChoirRow } from './choirParser'
 
 export interface TransaksiRow {
   nomor_stt: string
@@ -204,6 +205,7 @@ const PARSERS: Record<string, (row: Record<string, unknown>) => TransaksiRow> = 
   JNE: parseJNERow,
   JNT: parseJNTRow,
   WAHANA: parseWahanaRow,
+  CHOIR: parseChoirRow,
 }
 
 export interface ParseResult {
@@ -213,13 +215,18 @@ export interface ParseResult {
 }
 
 export function parseXLSX(buffer: Buffer, kurirKode: string): ParseResult {
-  const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true })
-  const sheetName = workbook.SheetNames[0]
-  const sheet = workbook.Sheets[sheetName]
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, unknown>[]
-
-  const parser = PARSERS[kurirKode.toUpperCase()]
+  const code = kurirKode.toUpperCase()
+  const parser = PARSERS[code]
   if (!parser) throw new Error(`Parser untuk kurir "${kurirKode}" belum tersedia`)
+
+  const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true })
+  const rawRows = code === 'CHOIR'
+    ? extractChoirRawRows(workbook)
+    : (() => {
+        const sheetName = workbook.SheetNames[0]
+        const sheet = workbook.Sheets[sheetName]
+        return XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, unknown>[]
+      })()
 
   const rows: TransaksiRow[] = []
   const errors: Array<{ index: number; message: string }> = []

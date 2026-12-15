@@ -185,6 +185,9 @@ export default function HarianClient({
       } else if (r.kurir_kode === 'JNE') {
         mapByDate[d].jne_paket += pkt
         mapByDate[d].jne_omzet += omz
+      } else {
+        mapByDate[d].pod_count += pod
+        mapByDate[d].cnx_count += cnx
       }
 
       mapByDate[d].total_paket += pkt
@@ -306,7 +309,7 @@ export default function HarianClient({
           </div>
 
           {/* Kurir Quick Switcher */}
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               onClick={() => updateFilter('kurir', '')}
               style={{
@@ -318,28 +321,25 @@ export default function HarianClient({
             >
               Semua Ekspedisi
             </button>
-            <button
-              onClick={() => updateFilter('kurir', 'LION')}
-              style={{
-                background: selectedKurir === 'LION' ? '#f97316' : '#111827',
-                color: selectedKurir === 'LION' ? '#fff' : '#94a3b8',
-                border: `1px solid ${selectedKurir === 'LION' ? '#f97316' : '#1e2433'}`,
-                borderRadius: 8, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              📦 Lion Parcel
-            </button>
-            <button
-              onClick={() => updateFilter('kurir', 'JNE')}
-              style={{
-                background: selectedKurir === 'JNE' ? '#ef4444' : '#111827',
-                color: selectedKurir === 'JNE' ? '#fff' : '#94a3b8',
-                border: `1px solid ${selectedKurir === 'JNE' ? '#ef4444' : '#1e2433'}`,
-                borderRadius: 8, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-              }}
-            >
-              🔴 JNE Express
-            </button>
+            {kurirList.map((k) => {
+              const active = selectedKurir === k.kode
+              const color = k.warna || '#f97316'
+              const icon = k.kode === 'JNE' ? '🔴' : '📦'
+              return (
+                <button
+                  key={k.kode}
+                  onClick={() => updateFilter('kurir', k.kode)}
+                  style={{
+                    background: active ? color : '#111827',
+                    color: active ? '#fff' : '#94a3b8',
+                    border: `1px solid ${active ? color : '#1e2433'}`,
+                    borderRadius: 8, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                  }}
+                >
+                  {icon} {k.nama}
+                </button>
+              )
+            })}
           </div>
         </div>
       </div>

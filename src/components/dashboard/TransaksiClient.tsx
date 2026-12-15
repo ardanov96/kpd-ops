@@ -134,17 +134,26 @@ export default function TransaksiClient({
         >
           Semua Ekspedisi
         </button>
-        <button
-          onClick={() => updateFilter('kurir', 'LION')}
-          style={{
-            background: filters.kurir === 'LION' ? '#f97316' : '#1e2433',
-            color: filters.kurir === 'LION' ? '#fff' : '#94a3b8',
-            border: `1px solid ${filters.kurir === 'LION' ? '#f97316' : '#2d3748'}`,
-            borderRadius: 8, padding: '7px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-          }}
-        >
-          📦 Lion Parcel (Resi STT)
-        </button>
+        {kurirList
+          .filter((k: any) => k.kode !== 'JNE')
+          .map((k: any) => {
+            const active = filters.kurir === k.kode
+            const color = k.warna || '#f97316'
+            return (
+              <button
+                key={k.kode}
+                onClick={() => updateFilter('kurir', k.kode)}
+                style={{
+                  background: active ? color : '#1e2433',
+                  color: active ? '#fff' : '#94a3b8',
+                  border: `1px solid ${active ? color : '#2d3748'}`,
+                  borderRadius: 8, padding: '7px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                📦 {k.nama} (Resi STT)
+              </button>
+            )
+          })}
         <button
           onClick={() => updateFilter('kurir', 'JNE')}
           style={{
