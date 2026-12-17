@@ -315,7 +315,7 @@ export default function HarianClient({
           </div>
 
           {/* Kurir Quick Switcher */}
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
               onClick={() => updateFilter('kurir', '')}
               style={{

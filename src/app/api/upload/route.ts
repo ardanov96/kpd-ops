@@ -32,6 +32,24 @@ export async function POST(req: NextRequest) {
     }
     const kurirData = kurirRes.rows[0]
 
+    if (kurirData.kode === 'JNE') {
+      return NextResponse.json({
+        error: 'Ekspedisi JNE harus diimport melalui endpoint PDF (/api/upload-jne).',
+      }, { status: 400 })
+    }
+
+    if (kurirData.kode === 'CHOIR') {
+      return NextResponse.json({
+        error: 'Ekspedisi Choir Express harus diimport melalui endpoint khusus (/api/upload-choir).',
+      }, { status: 400 })
+    }
+
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      return NextResponse.json({
+        error: 'Format file harus .xlsx, .xls, atau .csv',
+      }, { status: 400 })
+    }
+
     const buffer = Buffer.from(await file.arrayBuffer())
     const { rows, errors, totalRows } = parseXLSX(buffer, kurirData.kode)
 

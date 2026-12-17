@@ -213,13 +213,14 @@ export interface ParseResult {
 }
 
 export function parseXLSX(buffer: Buffer, kurirKode: string): ParseResult {
+  const code = kurirKode.toUpperCase()
+  const parser = PARSERS[code]
+  if (!parser) throw new Error(`Parser untuk kurir "${kurirKode}" belum tersedia`)
+
   const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true })
   const sheetName = workbook.SheetNames[0]
   const sheet = workbook.Sheets[sheetName]
   const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: '' }) as Record<string, unknown>[]
-
-  const parser = PARSERS[kurirKode.toUpperCase()]
-  if (!parser) throw new Error(`Parser untuk kurir "${kurirKode}" belum tersedia`)
 
   const rows: TransaksiRow[] = []
   const errors: Array<{ index: number; message: string }> = []

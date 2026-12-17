@@ -231,6 +231,11 @@ export default async function TransaksiPage({
   const jWhere = ['1=1']
   const cWhere = ['1=1']
 
+  if (selectedKurirData && !isJNE) {
+    sqlParams.push(selectedKurirData.id)
+    tWhere.push(`t.kurir_id = $${sqlParams.length}`)
+  }
+
   if (params.periode) {
     if (/^\d{4}-\d{2}$/.test(params.periode)) {
       sqlParams.push(params.periode)
@@ -284,7 +289,7 @@ export default async function TransaksiPage({
   let unionQuery = ''
   let summaryQuery = ''
 
-  if (isLion) {
+  if (selectedKurirData && !isJNE) {
     unionQuery = `
       SELECT 
         t.id, t.tanggal, t.nomor_stt,
@@ -302,12 +307,13 @@ export default async function TransaksiPage({
       SELECT t.total_biaya, t.diskon_booking, t.diskon_asuransi, t.diskon_forward_rate, 
              t.potongan, t.biaya_asuransi, t.nama_produk, t.komoditas, t.status,
              to_char(t.tanggal, 'YYYY-MM') as periode,
-             'LION' as kurir_kode
+             k.kode as kurir_kode
       FROM transaksi t
+      JOIN kurir k ON k.id = t.kurir_id
       WHERE ${tWhereStr}
     `
   } else {
-    // Default: Semua Ekspedisi (Lion Parcel + JNE Express)
+    // Default: Semua Ekspedisi (transaksi + JNE Express)
     unionQuery = `
       SELECT 
         t.id, t.tanggal, t.nomor_stt,
@@ -368,8 +374,9 @@ export default async function TransaksiPage({
       SELECT t.total_biaya, t.diskon_booking, t.diskon_asuransi, t.diskon_forward_rate, 
              t.potongan, t.biaya_asuransi, t.nama_produk, t.komoditas, t.status,
              to_char(t.tanggal, 'YYYY-MM') as periode,
-             'LION' as kurir_kode
+             k.kode as kurir_kode
       FROM transaksi t
+      JOIN kurir k ON k.id = t.kurir_id
       WHERE ${tWhereStr}
 
       UNION ALL

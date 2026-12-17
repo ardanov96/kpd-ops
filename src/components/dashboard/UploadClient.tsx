@@ -26,6 +26,7 @@ const LOGS_PER_PAGE = 5
 const EKS_PER_PAGE = 4
 const JNE_KODE = 'JNE'
 const CHOIR_KODE = 'CHOIR'
+const DEFAULT_PROTECTED_KODES = new Set(['LION', 'JNE', 'CHOIR'])
 
 /**
  * Komponen paginasi sederhana.
@@ -197,7 +198,10 @@ export default function UploadClient({ logs }: { logs: any[] }) {
     if (isJNE && !file.name.toLowerCase().endsWith('.pdf')) {
       setError('JNE hanya menerima file PDF (.pdf)'); return
     }
-    if (!isJNE && !file.name.match(/\.(xlsx|xls)$/i)) {
+    if (isChoir && !file.name.match(/\.(xlsx|xls|csv)$/i)) {
+      setError('Choir Express menerima file .xlsx, .xls, atau .csv'); return
+    }
+    if (!isJNE && !isChoir && !file.name.match(/\.(xlsx|xls)$/i)) {
       setError('Format file harus .xlsx atau .xls'); return
     }
 
@@ -276,6 +280,16 @@ export default function UploadClient({ logs }: { logs: any[] }) {
               padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#c084fc',
             }}>
               ✈️ Mode Choir Express — Upload file <b>Shipments_CA46159_YYYY-MM-DD_*.xlsx</b> (sheet <code>Shipments</code>). Sistem otomatis mendeteksi periode, menghitung estimasi Publish Rate &amp; Komisi via <i>Rate Card</i>, serta menerima bulan 0 transaksi.
+            </div>
+          )}
+
+          {/* ✅ Info mode Choir Express */}
+          {isChoir && (
+            <div style={{
+              background: '#a855f715', border: '1px solid #a855f730', borderRadius: 8,
+              padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#c084fc',
+            }}>
+              🚚 Mode Choir Express — Upload laporan bulanan dalam format <b>.xlsx</b>, <b>.xls</b>, atau <b>.csv</b>.
             </div>
           )}
 
@@ -557,8 +571,8 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                         <div style={{ minWidth: 0 }}>
                           <div style={{ fontSize: 12, fontWeight: 600, color: '#f1f5f9', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{k.nama}</div>
                           {/* ✅ Badge format file per ekspedisi */}
-                          <div style={{ fontSize: 10, color: k.kode === JNE_KODE ? '#ef4444' : '#475569', marginTop: 1 }}>
-                            {k.kode === JNE_KODE ? '📋 PDF' : '📊 XLSX'}
+                          <div style={{ fontSize: 10, color: k.kode === JNE_KODE ? '#ef4444' : k.kode === CHOIR_KODE ? '#a855f7' : '#475569', marginTop: 1 }}>
+                            {k.kode === JNE_KODE ? '📋 PDF' : k.kode === CHOIR_KODE ? '✈️ XLSX' : '📊 XLSX'}
                           </div>
                         </div>
                       </div>
@@ -567,7 +581,7 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                           background: '#1e2433', border: 'none', borderRadius: 5,
                           padding: '4px 7px', color: '#94a3b8', fontSize: 11, cursor: 'pointer',
                         }}>✏️</button>
-                        {k.kode !== 'LION' && k.kode !== 'JNE' && (
+                        {!DEFAULT_PROTECTED_KODES.has(k.kode) && (
                           <button onClick={() => deleteEkspedisi(k.id, k.nama)} style={{
                             background: '#ef444415', border: 'none', borderRadius: 5,
                             padding: '4px 7px', color: '#ef4444', fontSize: 11, cursor: 'pointer',
