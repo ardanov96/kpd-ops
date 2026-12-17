@@ -1,6 +1,12 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import {
+  CHOIR_CATEGORIES,
+  CHOIR_ZONES,
+  ChoirPackageCategory,
+  ChoirServiceQuote,
+} from '@/lib/pricing/choirPricingEngine'
 
 const fmt = (n: number) => 'Rp ' + n.toLocaleString('id-ID')
 
@@ -268,6 +274,57 @@ function VillageSearch({
 }
 
 export default function OngkirClient() {
+  const [mode, setMode] = useState<'domestik' | 'internasional'>('domestik')
+
+  // State Internasional (Choir Express)
+  const [choirZone, setChoirZone] = useState('MALAYSIA_WEST')
+  const [choirCategory, setChoirCategory] = useState<ChoirPackageCategory>('NON_GARMENT')
+  const [choirWeight, setChoirWeight] = useState('1')
+  const [choirP, setChoirP] = useState('0')
+  const [choirL, setChoirL] = useState('0')
+  const [choirT, setChoirT] = useState('0')
+  const [choirLoading, setChoirLoading] = useState(false)
+  const [choirError, setChoirError] = useState('')
+  const [choirResult, setChoirResult] = useState<{
+    zone: string
+    category: string
+    volumetricKg: number
+    chargeableKg: number
+    quotes: ChoirServiceQuote[]
+  } | null>(null)
+
+  const choirVolKg = (Number(choirP) > 0 && Number(choirL) > 0 && Number(choirT) > 0)
+    ? (Number(choirP) * Number(choirL) * Number(choirT)) / 5000
+    : 0
+  const choirChargeablePreview = Math.max(1, Math.ceil(Math.max(Number(choirWeight) || 0, choirVolKg)))
+
+  async function cekOngkirChoir(e: React.FormEvent) {
+    e.preventDefault()
+    setChoirLoading(true)
+    setChoirError('')
+    try {
+      const qs = new URLSearchParams({
+        zone: choirZone,
+        category: choirCategory,
+        weight: choirWeight || '1',
+        length: choirP || '0',
+        width: choirL || '0',
+        height: choirT || '0',
+      })
+      const res = await fetch(`/api/choir/quote?${qs.toString()}`)
+      const data = await res.json()
+      if (!res.ok) {
+        setChoirError(data.error || 'Gagal menghitung tarif Choir Express')
+        return
+      }
+      setChoirResult(data)
+    } catch (err) {
+      setChoirError(String(err))
+    } finally {
+      setChoirLoading(false)
+    }
+  }
+
   const [origin, setOrigin] = useState<Village | null>(null)
   const [destination, setDestination] = useState<Village | null>(null)
 
@@ -344,13 +401,161 @@ export default function OngkirClient() {
 
   return (
     <div style={{ padding: 28 }}>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 800 }}>Cek Ongkir</h1>
-        <p style={{ fontSize: 13, color: '#64748b', marginTop: 3 }}>
-          Bandingkan tarif pengiriman ekspedisi kami
-        </p>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 20 }}>
+        <div>
+          <h1 style={{ fontSize: 22, fontWeight: 800 }}>Cek Ongkir</h1>
+          <p style={{ fontSize: 13, color: '#64748b', marginTop: 3 }}>
+            Bandingkan tarif pengiriman domestik &amp; internasional (Choir Express)
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setMode('domestik')}
+            style={{
+              background: mode === 'domestik' ? 'linear-gradient(135deg, #f97316, #ef4444)' : '#1e2433',
+              color: mode === 'domestik' ? '#fff' : '#94a3b8',
+              border: `1px solid ${mode === 'domestik' ? '#f97316' : '#2d3748'}`,
+              borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            🚚 Domestik (Lion / JNE / Wahana)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('internasional')}
+            style={{
+              background: mode === 'internasional' ? 'linear-gradient(135deg, #a855f7, #7c3aed)' : '#1e2433',
+              color: mode === 'internasional' ? '#fff' : '#94a3b8',
+              border: `1px solid ${mode === 'internasional' ? '#a855f7' : '#2d3748'}`,
+              borderRadius: 8, padding: '8px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+            }}
+          >
+            ✈️ Internasional (Choir Express)
+          </button>
+        </div>
       </div>
 
+      {mode === 'internasional' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: '400px 1fr', gap: 24, alignItems: 'start' }}>
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ fontSize: 14, fontWeight: 700, color: '#c084fc', marginBottom: 18 }}>✈️ Kalkulator Tarif Choir Express</div>
+            <form onSubmit={cekOngkirChoir} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div>
+                <label style={lbl}>Negara / Zona Tujuan *</label>
+                <select className="input-base" value={choirZone} onChange={e => setChoirZone(e.target.value)}>
+                  {CHOIR_ZONES.map(z => (
+                    <option key={z.zone} value={z.zone}>{z.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={lbl}>Jenis Paket *</label>
+                <select className="input-base" value={choirCategory} onChange={e => setChoirCategory(e.target.value as ChoirPackageCategory)}>
+                  {CHOIR_CATEGORIES.map(c => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={lbl}>Berat Aktual (kg) *</label>
+                <input type="number" step="0.1" min="0.1" style={inp} value={choirWeight} onChange={e => setChoirWeight(e.target.value)} />
+                <div style={{ fontSize: 11, color: '#475569', marginTop: 4 }}>Pembulatan ke atas ke kg penuh (1,1 → 2 kg)</div>
+              </div>
+              <div>
+                <label style={lbl}>Dimensi Opsional (cm) — Volumetrik (P×L×T ÷ 5000)</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+                  <input type="number" min="0" placeholder="P" style={inp} value={choirP} onChange={e => setChoirP(e.target.value)} />
+                  <input type="number" min="0" placeholder="L" style={inp} value={choirL} onChange={e => setChoirL(e.target.value)} />
+                  <input type="number" min="0" placeholder="T" style={inp} value={choirT} onChange={e => setChoirT(e.target.value)} />
+                </div>
+                <div style={{ fontSize: 11, color: '#c084fc', marginTop: 6 }}>
+                  Berat Chargeable: <b>{choirChargeablePreview} kg</b>
+                  {choirVolKg > 0 && ` (Volumetrik: ${choirVolKg.toFixed(2)} kg)`}
+                </div>
+              </div>
+              {choirError && (
+                <div style={{ background: '#ef444420', color: '#ef4444', padding: '10px 12px', borderRadius: 8, fontSize: 12 }}>
+                  ⚠️ {choirError}
+                </div>
+              )}
+              <button type="submit" className="btn-primary" disabled={choirLoading}
+                style={{ background: 'linear-gradient(135deg, #a855f7, #7c3aed)' }}>
+                {choirLoading ? '⏳ Menghitung...' : '✈️ Hitung Ongkir Internasional'}
+              </button>
+            </form>
+          </div>
+
+          <div className="card" style={{ padding: 24 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#94a3b8' }}>📋 Hasil Simulasi Tarif &amp; Margin Agen</div>
+              {choirResult && (
+                <span style={{ fontSize: 12, color: '#c084fc', fontWeight: 700 }}>
+                  Berat Chargeable: {choirResult.chargeableKg} kg
+                </span>
+              )}
+            </div>
+            {!choirResult ? (
+              <div style={{ textAlign: 'center', padding: '48px 16px', color: '#475569' }}>
+                <div style={{ fontSize: 32, marginBottom: 8 }}>🌍</div>
+                Pilih negara tujuan, jenis paket, dan berat untuk melihat Publish Rate, Agent Rate, serta simulasi komisi agen.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {choirResult.quotes.map(q => (
+                  <div key={q.service} style={{
+                    background: '#0d111c',
+                    border: `1px solid ${q.available ? '#a855f740' : '#1e2433'}`,
+                    borderRadius: 10, padding: '16px 18px',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12,
+                    opacity: q.available ? 1 : 0.55,
+                  }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 15, fontWeight: 800, color: '#f1f5f9' }}>{q.service}</span>
+                        <span style={{
+                          fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
+                          background: q.available ? '#22c55e20' : '#64748b20',
+                          color: q.available ? '#22c55e' : '#64748b',
+                        }}>
+                          {q.available ? 'TERSEDIA' : 'TIDAK TERSEDIA'}
+                        </span>
+                        {q.isEstimated && (
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 4, background: '#f59e0b20', color: '#fbbf24' }}>
+                            ESTIMASI ≥6KG
+                          </span>
+                        )}
+                      </div>
+                      {q.note && <div style={{ fontSize: 11, color: '#fbbf24', marginTop: 4 }}>{q.note}</div>}
+                    </div>
+                    {q.available && q.publishRate != null && q.agentRate != null ? (
+                      <div style={{ display: 'flex', gap: 22, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: 10, color: '#64748b' }}>Publish (Customer)</div>
+                          <div style={{ fontSize: 16, fontWeight: 800, color: '#f1f5f9' }}>{fmt(q.publishRate)}</div>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                          <div style={{ fontSize: 10, color: '#64748b' }}>Agent (Setor Pusat)</div>
+                          <div style={{ fontSize: 15, fontWeight: 700, color: '#f97316' }}>{fmt(q.agentRate)}</div>
+                        </div>
+                        <div style={{ textAlign: 'right', minWidth: 110 }}>
+                          <div style={{ fontSize: 10, color: '#64748b' }}>Komisi Agen</div>
+                          <div style={{ fontSize: 15, fontWeight: 800, color: '#22c55e' }}>
+                            {fmt(q.commissionRp || 0)}
+                          </div>
+                          <div style={{ fontSize: 10, color: '#22c55e' }}>Margin {q.marginPct?.toFixed(2)}%</div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 13, color: '#475569' }}>—</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
       <div style={{ display: 'grid', gridTemplateColumns: '400px 1fr', gap: 24, alignItems: 'start' }}>
 
         {/* ── Form ── */}
@@ -545,6 +750,7 @@ export default function OngkirClient() {
           )}
         </div>
       </div>
+      )}
     </div>
   )
 }

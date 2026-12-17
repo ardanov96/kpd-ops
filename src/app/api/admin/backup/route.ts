@@ -60,6 +60,9 @@ const BACKUP_TABLES = [
   'upload_log',
   'stok_awal',
   'jne_packing_list',
+  'choir_rate_cards',
+  'choir_monthly_uploads',
+  'choir_shipments',
 ] as const
 
 /**

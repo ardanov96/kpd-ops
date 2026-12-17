@@ -4,10 +4,8 @@ import { useState, useMemo } from 'react'
 import TablePagination from './TablePagination'
 import { useRouter } from 'next/navigation'
 import { useToast } from './Toast'
-import { formatCurrencyShort, formatCurrency, formatCurrencyAccounting } from '@/lib/format/currency'
-
-const fmtRp = (n: number) =>
-  'Rp. ' + Math.round(n).toLocaleString('id-ID') + ',-'
+import { useConfirm } from './ConfirmDialog'
+import { formatCurrencyAccounting } from '@/lib/format/currency'
 
 const CONFIRM_TEXT = 'KONFIRMASI CLOSING'
 
@@ -26,9 +24,17 @@ export default function AkuntingClosingClient({
 }) {
   const router = useRouter()
   const [periode, setPeriode] = useState(selectedPeriode)
+  const [lastSelectedPeriode, setLastSelectedPeriode] = useState(selectedPeriode)
+  if (selectedPeriode !== lastSelectedPeriode) {
+    setLastSelectedPeriode(selectedPeriode)
+    setPeriode(selectedPeriode)
+  }
   const [confirmInput, setConfirmInput] = useState('')
   const [busy, setBusy] = useState(false)
+  const [unlockingPeriode, setUnlockingPeriode] = useState<string | null>(null)
+  const [closingRowPeriode, setClosingRowPeriode] = useState<string | null>(null)
   const { showToast } = useToast()
+  const { confirm: confirmDialog, ConfirmNode } = useConfirm()
   const [historyPage, setHistoryPage] = useState(1)
   const [historyPageSize, setHistoryPageSize] = useState(12)
 
@@ -68,6 +74,62 @@ export default function AkuntingClosingClient({
     }
   }
 
+  async function doUnlock(targetPeriode: string) {
+    const ok = await confirmDialog({
+      title: `Buka Closing Periode ${targetPeriode}?`,
+      description: `Periode ${targetPeriode} akan dibuka sementara (status OPEN) agar kamu bisa mengimport laporan ekspedisi atau memperbarui transaksi. Tutup buku (Closing) kembali setelah selesai agar Laba-Rugi & Neraca sinkron.`,
+      confirmLabel: '🔓 Ya, Buka Closing',
+      cancelLabel: 'Batal',
+      variant: 'warning',
+    })
+    if (!ok) return
+
+    setUnlockingPeriode(targetPeriode)
+    try {
+      const res = await fetch('/api/akunting/closing', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outlet_id: outlet.id, periode: targetPeriode }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Gagal membuka closing')
+      showToast(`Periode ${targetPeriode} dibuka sementara. Silakan upload/update data lalu closing kembali.`)
+      router.refresh()
+    } catch (e: any) {
+      showToast(e.message || 'Error membuka closing', 'err')
+    } finally {
+      setUnlockingPeriode(null)
+    }
+  }
+
+  async function doReclose(targetPeriode: string) {
+    const ok = await confirmDialog({
+      title: `Closing Ulang Periode ${targetPeriode}?`,
+      description: `Sistem akan menghitung ulang Total Income, Expense, Laba, dan rekap Pajak periode ${targetPeriode} lalu menguncinya kembali (status LOCKED).`,
+      confirmLabel: '🔒 Ya, Closing & Kunci',
+      cancelLabel: 'Batal',
+      variant: 'info',
+    })
+    if (!ok) return
+
+    setClosingRowPeriode(targetPeriode)
+    try {
+      const res = await fetch('/api/akunting/closing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ outlet_id: outlet.id, periode: targetPeriode }),
+      })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error || 'Gagal closing ulang')
+      showToast(`Periode ${targetPeriode} berhasil di-closing ulang. Laba: ${formatCurrencyAccounting(Number(json.laba))}`)
+      router.refresh()
+    } catch (e: any) {
+      showToast(e.message || 'Error closing ulang', 'err')
+    } finally {
+      setClosingRowPeriode(null)
+    }
+  }
+
   const isLocked = !!existing?.is_locked
   const income = Number(preview.total_income || 0)
   const expense = Number(preview.total_expense || 0)
@@ -92,12 +154,32 @@ export default function AkuntingClosingClient({
         <div style={{
           background: '#3b82f620', border: '1px solid #3b82f6',
           borderRadius: 10, padding: '12px 16px', marginBottom: 16,
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12,
         }}>
-          <strong style={{ color: '#3b82f6' }}>🔒 Periode {selectedPeriode} sudah di-closing.</strong>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
-            Closed at: {existing.closed_at ? new Date(existing.closed_at).toLocaleString('id-ID') : '—'}
-            · Catatan: {existing.catatan || '—'}
+          <div>
+            <strong style={{ color: '#3b82f6' }}>🔒 Periode {selectedPeriode} sudah di-closing.</strong>
+            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>
+              Closed at: {existing.closed_at ? new Date(existing.closed_at).toLocaleString('id-ID') : '—'}
+              · Catatan: {existing.catatan || '—'}
+            </div>
           </div>
+          <button
+            onClick={() => doUnlock(selectedPeriode)}
+            disabled={unlockingPeriode === selectedPeriode}
+            style={{
+              background: '#f59e0b20',
+              color: '#fbbf24',
+              border: '1px solid #f59e0b60',
+              borderRadius: 8,
+              padding: '8px 14px',
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: unlockingPeriode === selectedPeriode ? 'not-allowed' : 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {unlockingPeriode === selectedPeriode ? '⏳ Membuka...' : '🔓 Buka Closing Sementara'}
+          </button>
         </div>
       )}
 
@@ -107,7 +189,7 @@ export default function AkuntingClosingClient({
         <input type="month" value={periode} onChange={(e) => { setPeriode(e.target.value); changePeriode(e.target.value) }}
           style={{
             padding: '8px 12px', background: '#0d111c', border: '1px solid #1e2433',
-            borderRadius: 8, color: '#e2e8f0', fontSize: 13,
+            borderRadius: 8, color: '#e2e8f0', fontSize: 13, colorScheme: 'dark',
           }} />
         {recommendedPeriode !== currentPeriode && (
           <button onClick={() => changePeriode(recommendedPeriode)}
@@ -125,10 +207,9 @@ export default function AkuntingClosingClient({
           background: '#ef444420', border: '1px solid #ef4444',
           borderRadius: 10, padding: '12px 16px', marginBottom: 16,
         }}>
-          <strong style={{ color: '#ef4444' }}>⚠️ Closing adalah irreversible.</strong>
+          <strong style={{ color: '#ef4444' }}>⚠️ Pastikan data sudah final sebelum Closing.</strong>
           <div style={{ fontSize: 12, color: '#fca5a5', marginTop: 4 }}>
-            Setelah di-closing, laba akan tersimpan permanen ke akun <strong>3900 Laba Ditahan</strong> dan periode ini terkunci.
-            Pastikan semua transaksi sudah benar.
+            Setelah di-closing, laba tersimpan ke akun <strong>3900 Laba Ditahan</strong> dan periode terkunci dari upload/edit (owner tetap dapat membuka sementara jika perlu revisi).
           </div>
         </div>
       )}
@@ -228,6 +309,7 @@ export default function AkuntingClosingClient({
                   <th style={{ padding: '10px 12px', textAlign: 'left', color: '#94a3b8', fontSize: 11 }}>Laba</th>
                   <th style={{ padding: '10px 12px', textAlign: 'left', color: '#94a3b8', fontSize: 11 }}>Status</th>
                   <th style={{ padding: '10px 12px', textAlign: 'left', color: '#94a3b8', fontSize: 11 }}>Closed At</th>
+                  <th style={{ padding: '10px 12px', textAlign: 'center', color: '#94a3b8', fontSize: 11 }}>Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,6 +330,33 @@ export default function AkuntingClosingClient({
                     </td>
                     <td style={{ padding: '10px 12px', color: '#94a3b8', fontSize: 11 }}>
                       {h.closed_at ? new Date(h.closed_at).toLocaleString('id-ID') : '—'}
+                    </td>
+                    <td style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      {h.is_locked ? (
+                        <button
+                          onClick={() => doUnlock(h.periode)}
+                          disabled={unlockingPeriode === h.periode}
+                          style={{
+                            background: '#f59e0b20', color: '#fbbf24', border: '1px solid #f59e0b50',
+                            borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700,
+                            cursor: unlockingPeriode === h.periode ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {unlockingPeriode === h.periode ? '⏳...' : '🔓 Buka'}
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => doReclose(h.periode)}
+                          disabled={closingRowPeriode === h.periode}
+                          style={{
+                            background: '#3b82f620', color: '#60a5fa', border: '1px solid #3b82f650',
+                            borderRadius: 6, padding: '4px 10px', fontSize: 11, fontWeight: 700,
+                            cursor: closingRowPeriode === h.periode ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {closingRowPeriode === h.periode ? '⏳...' : '🔒 Closing Ulang'}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -270,6 +379,7 @@ export default function AkuntingClosingClient({
         )}
       </div>
 
+      {ConfirmNode}
     </div>
   )
 }

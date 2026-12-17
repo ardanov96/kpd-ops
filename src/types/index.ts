@@ -6,7 +6,7 @@
 export const PAJAK_STATUS = ['BELUM', 'LUNAS', 'BEAS'] as const
 export const TRANSAKSI_TIPE = ['MASUK', 'KELUAR', 'TRANSFER'] as const
 export const METODE_PEMBAYARAN = ['CASH', 'BANK', 'EWALLET'] as const
-export const SUMBER_TRANSAKSI = ['MANUAL', 'INVENTARIS', 'KURIR', 'RECURRING', 'CLOSING', 'PRIVE'] as const
+export const SUMBER_TRANSAKSI = ['MANUAL', 'INVENTARIS', 'KURIR', 'RECURRING', 'CLOSING', 'PRIVE', 'JNE', 'CHOIR'] as const
 export const TIPE_STOK_MOVEMENT = ['IN', 'OUT', 'ADJ'] as const
 export const STATUS_OPNAME = ['DRAFT', 'FINAL'] as const
 export const REF_TYPE_STOK = ['MANUAL', 'OPNAME', 'INVENTARIS_AUTO'] as const
@@ -14,7 +14,7 @@ export const TIPE_AKUN = ['INCOME', 'EXPENSE', 'ASSET', 'LIABILITY', 'EQUITY'] a
 export const JENIS_PAJAK = ['PPH_FINAL_05'] as const
 export const FORM_SPT_OPTIONS = ['1770S3', '1770S', '1771'] as const
 export const METODE_PPH_OPTIONS = ['FINAL_05'] as const
-export const KURIR_KODE = ['LION', 'JNE', 'JNT', 'WAHANA'] as const
+export const KURIR_KODE = ['LION', 'JNE', 'JNT', 'WAHANA', 'CHOIR'] as const
 export const USER_ROLES = ['owner', 'admin', 'staff'] as const
 export const TRANSAKSI_STATUS = ['POD', 'CNX', 'PENDING', 'TRANSIT', 'RETURN'] as const
 
@@ -211,7 +211,7 @@ export interface OpnameItem {
 
 export type TipeAkun = 'INCOME' | 'EXPENSE' | 'ASSET' | 'LIABILITY' | 'EQUITY'
 export type TipeTransaksiKeuangan = 'MASUK' | 'KELUAR' | 'TRANSFER'
-export type SumberTransaksi = 'MANUAL' | 'INVENTARIS' | 'KURIR' | 'RECURRING' | 'CLOSING' | 'PRIVE'
+export type SumberTransaksi = 'MANUAL' | 'INVENTARIS' | 'KURIR' | 'RECURRING' | 'CLOSING' | 'PRIVE' | 'JNE' | 'CHOIR'
 export type MetodeBayar = 'CASH' | 'BANK' | 'EWALLET'
 
 export interface KategoriAkun {

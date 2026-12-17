@@ -6,15 +6,17 @@ export const dynamic = 'force-dynamic'
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ tab?: string }> | { tab?: string }
+  searchParams?: Promise<{ tab?: string }>
 }) {
-  const resolvedParams = searchParams ? await Promise.resolve(searchParams) : {}
+  const resolvedParams = searchParams ? await searchParams : {}
   const initialTab = resolvedParams?.tab || 'overview'
 
   let summary: any[] = []
   let recentTx: any[] = []
   let grandTotal: any[] = []
   let jneList: any[] = []
+  let choirList: any[] = []
+  let choirUploads: any[] = []
   let kurirList: any[] = []
 
   if (isDatabaseConfigured) {
@@ -82,7 +84,45 @@ export default async function DashboardPage({
           LEFT JOIN kurir k ON k.id = j.kurir_id
           ORDER BY j.tanggal DESC
         `),
-        query('SELECT id, kode, nama, warna FROM kurir WHERE aktif IS NOT FALSE ORDER BY nama ASC')
+        query('SELECT id, kode, nama, warna FROM kurir WHERE aktif IS NOT FALSE ORDER BY nama ASC'),
+        query(`
+          SELECT
+            c.id,
+            c.airwaybill,
+            c.connote_reff,
+            to_char(c.shipment_date, 'YYYY-MM-DD') as tanggal,
+            c.report_month,
+            c.destination,
+            c.zone,
+            c.shipper_name,
+            c.receiver_name,
+            c.goods_description,
+            c.actual_weight_kg,
+            COALESCE(c.inferred_chargeable_kg, c.actual_weight_kg) as berat_kena_biaya,
+            c.agent_rate_idr,
+            COALESCE(c.estimated_publish_rate_idr, c.agent_rate_idr) as total_biaya,
+            c.estimated_publish_rate_idr,
+            COALESCE(c.estimated_commission_idr, 0) as diskon_booking,
+            c.estimated_commission_idr,
+            c.estimated_margin_pct,
+            c.inferred_service,
+            c.inferred_category,
+            c.match_confidence,
+            c.is_manual_override,
+            c.status_normalized as status,
+            c.lead_time_days,
+            c.is_lead_time_anomaly,
+            c.kurir_id,
+            json_build_object('kode', k.kode, 'nama', k.nama, 'warna', k.warna) as kurir
+          FROM choir_shipments c
+          LEFT JOIN kurir k ON k.id = c.kurir_id
+          ORDER BY c.shipment_date DESC
+        `),
+        query(`
+          SELECT report_month, shipment_count, filename
+          FROM choir_monthly_uploads
+          ORDER BY report_month ASC
+        `),
       ])
 
       if (results[0].status === 'fulfilled') summary = results[0].value.rows
@@ -99,6 +139,10 @@ export default async function DashboardPage({
 
       if (results[4].status === 'fulfilled') kurirList = results[4].value.rows
       else console.error('Error fetching kurir list from Neon:', results[4].reason)
+
+      if (results[5].status === 'fulfilled') choirList = results[5].value.rows
+      // Graceful bila migration 057 belum dijalankan di DB
+      if (results[6].status === 'fulfilled') choirUploads = results[6].value.rows
     } catch (e) {
       console.error('Error fetching dashboard page data from Neon:', e)
     }
@@ -110,6 +154,8 @@ export default async function DashboardPage({
       recentTx={recentTx}
       grandTotal={grandTotal}
       jneList={jneList}
+      choirList={choirList}
+      choirUploads={choirUploads}
       kurirList={kurirList}
       initialTab={initialTab}
     />

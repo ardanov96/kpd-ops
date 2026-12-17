@@ -115,6 +115,17 @@ export default function JneTransaksiWrapper({
         >
           📋 JNE Express (Packing List) ✓
         </button>
+        <button
+          onClick={() => updateFilter('kurir', 'CHOIR')}
+          style={{
+            background: '#1e2433',
+            color: '#c084fc',
+            border: '1px solid #a855f750',
+            borderRadius: 8, padding: '7px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          ✈️ Choir Express (Internasional) ➔
+        </button>
       </div>
 
       {/* Filter */}

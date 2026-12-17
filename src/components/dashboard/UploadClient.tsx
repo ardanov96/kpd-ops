@@ -25,6 +25,7 @@ const DEFAULT_EKSPEDISI = [
 const LOGS_PER_PAGE = 5
 const EKS_PER_PAGE = 4
 const JNE_KODE = 'JNE'
+const CHOIR_KODE = 'CHOIR'
 
 /**
  * Komponen paginasi sederhana.
@@ -81,12 +82,14 @@ export default function UploadClient({ logs }: { logs: any[] }) {
   const router = useRouter()
   const { confirm: confirmDialog, ConfirmNode } = useConfirm()
 
-  // ✅ Computed JNE detection
+  // ✅ Computed JNE & Choir Express detection
   const selectedEkspedisi = ekspedisiList.find(e => e.id === kurirId)
   const isJNE = selectedEkspedisi?.kode === JNE_KODE
+  const isChoir = selectedEkspedisi?.kode === CHOIR_KODE
   const acceptFile = isJNE ? '.pdf' : '.xlsx,.xls'
-  const fileLabel = isJNE ? 'File PDF' : 'File XLSX'
-  const apiEndpoint = isJNE ? '/api/upload-jne' : '/api/upload'
+  const fileLabel = isJNE ? 'File PDF' : isChoir ? 'File Excel Choir (Shipments_*.xlsx)' : 'File XLSX'
+  const apiEndpoint = isJNE ? '/api/upload-jne' : isChoir ? '/api/upload-choir' : '/api/upload'
+  const activeAccent = isJNE ? '#ef4444' : isChoir ? '#a855f7' : '#f97316'
 
   async function fetchEkspedisi() {
     setLoadingEkspedisi(true)
@@ -198,8 +201,8 @@ export default function UploadClient({ logs }: { logs: any[] }) {
       setError('Format file harus .xlsx atau .xls'); return
     }
 
-    // ✅ Validasi client-side: periode wajib untuk XLSX (JNE auto-detect)
-    if (!isJNE) {
+    // ✅ Validasi client-side: periode wajib untuk XLSX standar (JNE & Choir auto-detect)
+    if (!isJNE && !isChoir) {
       if (!periode || !/^\d{4}-\d{2}$/.test(periode)) {
         setError('Pilih periode bulan (YYYY-MM) sebelum upload XLSX')
         return
@@ -251,16 +254,28 @@ export default function UploadClient({ logs }: { logs: any[] }) {
         <div className="card" style={{ padding: 24 }}>
           {/* ✅ Header dinamis sesuai ekspedisi */}
           <div style={{ fontSize: 14, fontWeight: 700, color: '#94a3b8', marginBottom: 20 }}>
-            {isJNE ? '📋 Upload Packing List JNE (PDF)' : '📤 Upload File XLSX'}
+            {isJNE
+              ? '📋 Upload Packing List JNE (PDF)'
+              : isChoir
+                ? '✈️ Upload Laporan Choir Express (XLSX)'
+                : '📤 Upload File XLSX'}
           </div>
 
-          {/* ✅ Info mode JNE */}
+          {/* ✅ Info mode JNE / Choir */}
           {isJNE && (
             <div style={{
               background: '#ef444415', border: '1px solid #ef444430', borderRadius: 8,
               padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#ef4444',
             }}>
               📋 Mode JNE — Upload file <b>Rekapitulasi Packing List Agen</b> dalam format PDF
+            </div>
+          )}
+          {isChoir && (
+            <div style={{
+              background: '#a855f715', border: '1px solid #a855f730', borderRadius: 8,
+              padding: '10px 14px', marginBottom: 16, fontSize: 12, color: '#c084fc',
+            }}>
+              ✈️ Mode Choir Express — Upload file <b>Shipments_CA46159_YYYY-MM-DD_*.xlsx</b> (sheet <code>Shipments</code>). Sistem otomatis mendeteksi periode, menghitung estimasi Publish Rate &amp; Komisi via <i>Rate Card</i>, serta menerima bulan 0 transaksi.
             </div>
           )}
 
@@ -299,9 +314,11 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                 onChange={e => setPeriode(e.target.value)}
                 style={{ colorScheme: 'dark' }}
               />
-              {isJNE && (
+              {(isJNE || isChoir) && (
                 <div style={{ fontSize: 11, color: '#475569', marginTop: 4 }}>
-                  Opsional — periode akan dideteksi otomatis dari PDF
+                  {isJNE
+                    ? 'Opsional — periode akan dideteksi otomatis dari PDF'
+                    : 'Opsional — periode otomatis dideteksi dari nama file Shipments_*.xlsx'}
                 </div>
               )}
             </div>
@@ -310,23 +327,27 @@ export default function UploadClient({ logs }: { logs: any[] }) {
             <div>
               <label style={lbl}>{fileLabel} *</label>
               <div onClick={() => fileRef.current?.click()} style={{
-                border: `2px dashed ${file ? (isJNE ? '#ef4444' : '#f97316') : '#1e2433'}`,
+                border: `2px dashed ${file ? activeAccent : '#1e2433'}`,
                 borderRadius: 10, padding: '20px 16px', textAlign: 'center', cursor: 'pointer',
-                background: file ? (isJNE ? '#ef444408' : '#f9731608') : 'transparent',
+                background: file ? `${activeAccent}08` : 'transparent',
                 transition: 'all 0.2s',
               }}>
                 {file ? (
                   <div>
-                    <div style={{ fontSize: 20, marginBottom: 6 }}>{isJNE ? '📋' : '📄'}</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: isJNE ? '#ef4444' : '#f97316' }}>{file.name}</div>
+                    <div style={{ fontSize: 20, marginBottom: 6 }}>{isJNE ? '📋' : isChoir ? '✈️' : '📄'}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: activeAccent }}>{file.name}</div>
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>{(file.size / 1024).toFixed(1)} KB</div>
                   </div>
                 ) : (
                   <div>
-                    <div style={{ fontSize: 24, marginBottom: 8 }}>{isJNE ? '📋' : '📂'}</div>
+                    <div style={{ fontSize: 24, marginBottom: 8 }}>{isJNE ? '📋' : isChoir ? '✈️' : '📂'}</div>
                     <div style={{ fontSize: 13, color: '#64748b' }}>Klik untuk pilih file</div>
                     <div style={{ fontSize: 11, color: '#475569', marginTop: 4 }}>
-                      {isJNE ? 'Format: .pdf (Rekapitulasi Packing List Agen)' : 'Format: .xlsx, .xls'}
+                      {isJNE
+                        ? 'Format: .pdf (Rekapitulasi Packing List Agen)'
+                        : isChoir
+                          ? 'Format: .xlsx (Sheet "Shipments", 18 kolom Choir Express)'
+                          : 'Format: .xlsx, .xls'}
                     </div>
                   </div>
                 )}
@@ -336,7 +357,14 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                 type="file"
                 accept={acceptFile}
                 style={{ display: 'none' }}
-                onChange={e => setFile(e.target.files?.[0] || null)}
+                onChange={e => {
+                  const f = e.target.files?.[0] || null
+                  setFile(f)
+                  if (f && isChoir) {
+                    const m = f.name.match(/Shipments_[A-Za-z0-9-]+_(\d{4}-\d{2})-\d{2}/i) || f.name.match(/(\d{4}-\d{2})/)
+                    if (m) setPeriode(m[1])
+                  }
+                }}
               />
             </div>
 
@@ -352,21 +380,36 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                 <div style={{ background: '#22c55e20', border: '1px solid #22c55e40', borderRadius: 8, padding: '12px 14px', fontSize: 13 }}>
                   <div style={{ color: '#22c55e', fontWeight: 700, marginBottom: 4 }}>✅ Import Berhasil!</div>
                   <div style={{ color: '#94a3b8' }}>
-                    {isJNE ? 'Packing List' : 'Total'}: <b>{result.totalRows}</b> · Sukses: <b style={{ color: '#22c55e' }}>{result.successRows}</b>
+                    {isJNE ? 'Packing List' : isChoir ? 'Pengiriman AWB' : 'Total'}: <b>{result.totalRows}</b> · Sukses: <b style={{ color: '#22c55e' }}>{result.successRows}</b>
                     {result.errorRows > 0 && <> · Error: <b style={{ color: '#f59e0b' }}>{result.errorRows}</b></>}
                   </div>
-                  {/* ✅ Periode terdeteksi otomatis dari PDF JNE */}
-                  {isJNE && result.periodeHint && (
+                  {isChoir && result.isEmptyMonth && (
+                    <div style={{ fontSize: 11, color: '#c084fc', marginTop: 4 }}>
+                      📭 Bulan tanpa pengiriman (0 transaksi) dicatat valid agar tren bulanan tetap utuh.
+                    </div>
+                  )}
+                  {/* ✅ Periode terdeteksi otomatis dari PDF JNE / XLSX Choir */}
+                  {(isJNE || isChoir) && (result.periodeUsed || result.periodeHint) && (
                     <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
-                      📅 Periode terdeteksi: <b style={{ color: '#f97316' }}>{result.periodeHint}</b>
+                      📅 Periode: <b style={{ color: activeAccent }}>{result.periodeUsed || result.periodeHint}</b>
+                    </div>
+                  )}
+                  {isChoir && result.confidenceSummary && result.successRows > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8, fontSize: 11 }}>
+                      <span style={{ background: '#22c55e20', color: '#22c55e', padding: '2px 7px', borderRadius: 4 }}>Exact: {result.confidenceSummary.EXACT}</span>
+                      <span style={{ background: '#3b82f620', color: '#60a5fa', padding: '2px 7px', borderRadius: 4 }}>Volumetric: {result.confidenceSummary.VOLUMETRIC_INFERRED}</span>
+                      <span style={{ background: '#f59e0b20', color: '#fbbf24', padding: '2px 7px', borderRadius: 4 }}>Fallback: {result.confidenceSummary.ESTIMATED_FALLBACK}</span>
+                      {result.confidenceSummary.UNMATCHED > 0 && (
+                        <span style={{ background: '#ef444420', color: '#f87171', padding: '2px 7px', borderRadius: 4 }}>Unmatched: {result.confidenceSummary.UNMATCHED}</span>
+                      )}
                     </div>
                   )}
                 </div>
 
-                {/* Warnings (e.g. row overlap, format anomaly) */}
-                {isJNE && result.warnings && result.warnings.length > 0 && (
+                {/* Warnings (e.g. row overlap, format anomaly, fallback/unmatched Choir) */}
+                {(isJNE || isChoir) && result.warnings && result.warnings.length > 0 && (
                   <div style={{ background: '#3b82f615', border: '1px solid #3b82f640', borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
-                    <div style={{ color: '#3b82f6', fontWeight: 700, marginBottom: 4 }}>⚠️ Warnings</div>
+                    <div style={{ color: '#3b82f6', fontWeight: 700, marginBottom: 4 }}>⚠️ Catatan Import</div>
                     <ul style={{ margin: 0, paddingLeft: 18, color: '#94a3b8' }}>
                       {result.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}
                     </ul>
@@ -376,12 +419,14 @@ export default function UploadClient({ logs }: { logs: any[] }) {
                 {result.duplikatCount > 0 && (
                   <div style={{ background: '#f59e0b15', border: '1px solid #f59e0b40', borderRadius: 8, padding: '12px 14px', fontSize: 13 }}>
                     <div style={{ color: '#f59e0b', fontWeight: 700, marginBottom: 8 }}>
-                      ⚠️ {result.duplikatCount} {isJNE ? 'PL' : 'STT'} duplikat ditemukan — data diperbarui
+                      ⚠️ {result.duplikatCount} {isJNE ? 'PL' : isChoir ? 'AWB' : 'STT'} duplikat ditemukan — data diperbarui
                     </div>
                     <div style={{ fontSize: 11, color: '#64748b', marginBottom: 8 }}>
                       {isJNE
                         ? 'Nomor Packing List berikut sudah ada dan telah diperbarui:'
-                        : 'STT berikut sudah ada di database dan telah diperbarui:'}
+                        : isChoir
+                          ? 'Airwaybill berikut sudah ada dan diperbarui (manual override tetap dipertahankan):'
+                          : 'STT berikut sudah ada di database dan telah diperbarui:'}
                     </div>
                     <div style={{ maxHeight: 120, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
                       {result.duplikat.slice(0, 20).map((d: any) => (
@@ -405,7 +450,7 @@ export default function UploadClient({ logs }: { logs: any[] }) {
             )}
 
             <button type="submit" className="btn-primary" disabled={loading || !file || !kurirId}>
-              {loading ? '⏳ Mengimport...' : isJNE ? '📋 Import Packing List' : '📤 Import Sekarang'}
+              {loading ? '⏳ Mengimport...' : isJNE ? '📋 Import Packing List' : isChoir ? '✈️ Import Choir Express' : '📤 Import Sekarang'}
             </button>
           </form>
         </div>

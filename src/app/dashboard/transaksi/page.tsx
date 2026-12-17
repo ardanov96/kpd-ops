@@ -1,11 +1,12 @@
 import { query } from '@/lib/db'
 import TransaksiClient from '@/components/dashboard/TransaksiClient'
 import JneTransaksiWrapper from '@/components/dashboard/JneTransaksiWrapper'
+import ChoirTransaksiWrapper from '@/components/dashboard/ChoirTransaksiWrapper'
 
 export default async function TransaksiPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kurir?: string; status?: string; periode?: string; page?: string }>
+  searchParams: Promise<{ kurir?: string; status?: string; periode?: string; page?: string; destination?: string; confidence?: string }>
 }) {
   const params = await searchParams
 
@@ -17,6 +18,7 @@ export default async function TransaksiPage({
   let selectedKurirData: any = null
   let isJNE = false
   let isLion = false
+  let isChoir = false
 
   try {
     const kurirRes = await query('SELECT id, kode, nama, warna FROM kurir WHERE aktif IS NOT FALSE ORDER BY nama ASC')
@@ -24,6 +26,7 @@ export default async function TransaksiPage({
     selectedKurirData = kurirList.find((k) => k.kode === params.kurir)
     isJNE = selectedKurirData?.kode === 'JNE'
     isLion = selectedKurirData?.kode === 'LION'
+    isChoir = selectedKurirData?.kode === 'CHOIR'
   } catch (e) {
     console.error('Error fetching kurir:', e)
   }
@@ -32,10 +35,12 @@ export default async function TransaksiPage({
     kurirList = [
       { id: '00000000-0000-0000-0000-000000000010', kode: 'LION', nama: 'Lion Parcel', warna: '#f97316' },
       { id: '00000000-0000-0000-0000-000000000020', kode: 'JNE', nama: 'JNE Express', warna: '#ef4444' },
+      { id: '00000000-0000-0000-0000-000000000030', kode: 'CHOIR', nama: 'Choir Express', warna: '#a855f7' },
     ]
     selectedKurirData = kurirList.find((k) => k.kode === params.kurir)
     isJNE = selectedKurirData?.kode === 'JNE'
     isLion = selectedKurirData?.kode === 'LION'
+    isChoir = selectedKurirData?.kode === 'CHOIR'
   }
 
   // ─── Khusus JNE: Jika tab JNE dipilih spesifik, tampilkan tabel detail Packing List ───
@@ -116,10 +121,115 @@ export default async function TransaksiPage({
     )
   }
 
-  // ─── Semua Ekspedisi (Gabungan Lion Parcel & JNE) ATAU Lion Parcel Spesifik ───
+  // ─── Khusus Choir Express: tampilkan tabel pengiriman internasional + override + rate card ───
+  if (isChoir && selectedKurirData) {
+    let choirSql = `SELECT id, airwaybill, connote_reff, to_char(shipment_date, 'YYYY-MM-DD') as shipment_date,
+      report_month, destination, zone, shipper_name, receiver_name, goods_description, customs_value,
+      actual_weight_kg, inferred_chargeable_kg, agent_rate_idr, inferred_service, inferred_category,
+      estimated_publish_rate_idr, estimated_commission_idr, estimated_margin_pct,
+      match_confidence, is_manual_override, override_notes, status_normalized, lead_time_days, is_lead_time_anomaly
+      FROM choir_shipments WHERE kurir_id = $1`
+    let countSql = 'SELECT COUNT(*)::int as count FROM choir_shipments WHERE kurir_id = $1'
+    let sumSql = `
+      SELECT
+        COUNT(*)::int AS total_shipments,
+        COUNT(*) FILTER (WHERE status_normalized = 'DELIVERED')::int AS delivered_count,
+        COALESCE(SUM(actual_weight_kg), 0) AS total_actual_weight,
+        COALESCE(SUM(COALESCE(inferred_chargeable_kg, actual_weight_kg)), 0) AS total_chargeable_weight,
+        COALESCE(SUM(agent_rate_idr), 0) AS total_agent_rate,
+        COALESCE(SUM(COALESCE(estimated_publish_rate_idr, agent_rate_idr)), 0) AS total_publish_rate,
+        COALESCE(SUM(COALESCE(estimated_commission_idr, 0)), 0) AS total_commission,
+        COUNT(*) FILTER (WHERE match_confidence = 'EXACT')::int AS exact_count,
+        COUNT(*) FILTER (WHERE match_confidence = 'VOLUMETRIC_INFERRED')::int AS volumetric_count,
+        COUNT(*) FILTER (WHERE match_confidence = 'ESTIMATED_FALLBACK')::int AS fallback_count,
+        COUNT(*) FILTER (WHERE match_confidence = 'UNMATCHED')::int AS unmatched_count,
+        COUNT(*) FILTER (WHERE is_manual_override = true)::int AS override_count
+      FROM choir_shipments WHERE kurir_id = $1
+    `
+    const queryParams: any[] = [selectedKurirData.id]
+
+    if (params.periode) {
+      if (/^\d{4}-\d{2}$/.test(params.periode)) {
+        queryParams.push(params.periode)
+        const idx = queryParams.length
+        choirSql += ` AND to_char(shipment_date, 'YYYY-MM') = $${idx}`
+        countSql += ` AND to_char(shipment_date, 'YYYY-MM') = $${idx}`
+        sumSql += ` AND to_char(shipment_date, 'YYYY-MM') = $${idx}`
+      } else if (/^\d{4}$/.test(params.periode)) {
+        queryParams.push(params.periode)
+        const idx = queryParams.length
+        choirSql += ` AND to_char(shipment_date, 'YYYY') = $${idx}`
+        countSql += ` AND to_char(shipment_date, 'YYYY') = $${idx}`
+        sumSql += ` AND to_char(shipment_date, 'YYYY') = $${idx}`
+      }
+    }
+
+    if (params.status) {
+      queryParams.push(params.status.toUpperCase())
+      const idx = queryParams.length
+      choirSql += ` AND status_normalized = $${idx}`
+      countSql += ` AND status_normalized = $${idx}`
+      sumSql += ` AND status_normalized = $${idx}`
+    }
+
+    if (params.destination) {
+      queryParams.push(params.destination.toUpperCase())
+      const idx = queryParams.length
+      choirSql += ` AND destination = $${idx}`
+      countSql += ` AND destination = $${idx}`
+      sumSql += ` AND destination = $${idx}`
+    }
+
+    if (params.confidence) {
+      queryParams.push(params.confidence.toUpperCase())
+      const idx = queryParams.length
+      choirSql += ` AND match_confidence = $${idx}`
+      countSql += ` AND match_confidence = $${idx}`
+      sumSql += ` AND match_confidence = $${idx}`
+    }
+
+    choirSql += ` ORDER BY shipment_date DESC, created_at DESC LIMIT ${pageSize} OFFSET ${offset}`
+
+    let choirData: any[] = []
+    let totalCount = 0
+    let choirSummary: any = null
+    let destinations: string[] = []
+
+    try {
+      const [dataRes, countRes, sumRes, destRes] = await Promise.all([
+        query(choirSql, queryParams),
+        query(countSql, queryParams),
+        query(sumSql, queryParams),
+        query('SELECT DISTINCT destination FROM choir_shipments WHERE kurir_id = $1 ORDER BY destination ASC', [selectedKurirData.id]),
+      ])
+      choirData = dataRes.rows
+      totalCount = countRes.rows[0]?.count || 0
+      choirSummary = sumRes.rows[0]
+      destinations = destRes.rows.map((r: any) => r.destination)
+    } catch (e) {
+      console.error('Error fetching Choir Express data:', e)
+    }
+
+    return (
+      <ChoirTransaksiWrapper
+        data={choirData}
+        totalCount={totalCount}
+        page={page}
+        pageSize={pageSize}
+        kurirList={kurirList}
+        destinations={destinations}
+        filters={params}
+        kurirInfo={selectedKurirData}
+        summary={choirSummary}
+      />
+    )
+  }
+
+  // ─── Semua Ekspedisi (Gabungan Lion Parcel, JNE & Choir Express) ATAU Lion Parcel Spesifik ───
   const sqlParams: any[] = []
   const tWhere = ['1=1']
   const jWhere = ['1=1']
+  const cWhere = ['1=1']
 
   if (params.periode) {
     if (/^\d{4}-\d{2}$/.test(params.periode)) {
@@ -127,11 +237,13 @@ export default async function TransaksiPage({
       const pIdx = sqlParams.length
       tWhere.push(`to_char(t.tanggal, 'YYYY-MM') = $${pIdx}`)
       jWhere.push(`to_char(j.tanggal, 'YYYY-MM') = $${pIdx}`)
+      cWhere.push(`to_char(c.shipment_date, 'YYYY-MM') = $${pIdx}`)
     } else if (/^\d{4}$/.test(params.periode)) {
       sqlParams.push(params.periode)
       const pIdx = sqlParams.length
       tWhere.push(`to_char(t.tanggal, 'YYYY') = $${pIdx}`)
       jWhere.push(`to_char(j.tanggal, 'YYYY') = $${pIdx}`)
+      cWhere.push(`to_char(c.shipment_date, 'YYYY') = $${pIdx}`)
     }
   }
 
@@ -141,16 +253,33 @@ export default async function TransaksiPage({
     tWhere.push(`t.status = $${sIdx}`)
     if (params.status === 'LUNAS') {
       jWhere.push(`j.outstanding <= 0`)
+      cWhere.push('1=0')
     } else if (params.status === 'BELUM_LUNAS') {
       jWhere.push(`j.outstanding > 0`)
-    } else {
-      // Status khusus Lion Parcel (misal POD, CNX) tidak ada pada packing list JNE
+      cWhere.push('1=0')
+    } else if (params.status === 'POD' || params.status === 'DELIVERED') {
       jWhere.push('1=0')
+      cWhere.push(`c.status_normalized = 'DELIVERED'`)
+    } else {
+      jWhere.push('1=0')
+      cWhere.push(`c.status_normalized = $${sIdx}`)
     }
   }
 
   const tWhereStr = tWhere.join(' AND ')
   const jWhereStr = jWhere.join(' AND ')
+  const cWhereStr = cWhere.join(' AND ')
+
+  // Cek apakah tabel choir_shipments sudah tersedia (graceful sebelum migration 057)
+  let hasChoirTable = false
+  if (!isLion) {
+    try {
+      const tblCheck = await query(`SELECT to_regclass('public.choir_shipments') AS reg`)
+      hasChoirTable = Boolean(tblCheck.rows[0]?.reg)
+    } catch {
+      hasChoirTable = false
+    }
+  }
 
   let unionQuery = ''
   let summaryQuery = ''
@@ -211,6 +340,28 @@ export default async function TransaksiPage({
       FROM jne_packing_list j
       JOIN kurir k ON k.id = j.kurir_id
       WHERE ${jWhereStr}
+      ${hasChoirTable ? `
+      UNION ALL
+
+      SELECT
+        c.id, c.shipment_date as tanggal, c.airwaybill as nomor_stt,
+        json_build_object('kode', k.kode, 'nama', k.nama, 'warna', k.warna) as kurir,
+        c.destination as kota_tujuan,
+        COALESCE(c.inferred_service, 'INTL') as nama_produk,
+        COALESCE(c.goods_description, 'Kiriman Internasional') as komoditas,
+        1 as koli,
+        COALESCE(c.inferred_chargeable_kg, c.actual_weight_kg) as berat_kena_biaya,
+        0 as biaya_asuransi,
+        COALESCE(c.estimated_publish_rate_idr, c.agent_rate_idr) as total_biaya,
+        0 as potongan,
+        COALESCE(c.estimated_commission_idr, 0) as diskon_booking,
+        0 as diskon_asuransi,
+        0 as diskon_forward_rate,
+        c.status_normalized as status
+      FROM choir_shipments c
+      JOIN kurir k ON k.id = c.kurir_id
+      WHERE ${cWhereStr}
+      ` : ''}
     `
 
     summaryQuery = `
@@ -237,6 +388,24 @@ export default async function TransaksiPage({
         'JNE' as kurir_kode
       FROM jne_packing_list j
       WHERE ${jWhereStr}
+      ${hasChoirTable ? `
+      UNION ALL
+
+      SELECT
+        COALESCE(c.estimated_publish_rate_idr, c.agent_rate_idr) as total_biaya,
+        COALESCE(c.estimated_commission_idr, 0) as diskon_booking,
+        0 as diskon_asuransi,
+        0 as diskon_forward_rate,
+        0 as potongan,
+        0 as biaya_asuransi,
+        COALESCE(c.inferred_service, 'INTL') as nama_produk,
+        COALESCE(c.goods_description, c.destination) as komoditas,
+        c.status_normalized as status,
+        to_char(c.shipment_date, 'YYYY-MM') as periode,
+        'CHOIR' as kurir_kode
+      FROM choir_shipments c
+      WHERE ${cWhereStr}
+      ` : ''}
     `
   }
 

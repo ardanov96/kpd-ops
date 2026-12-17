@@ -69,6 +69,7 @@ export default async function HarianPage({
     kurirList = [
       { kode: 'LION', nama: 'Lion Parcel', warna: '#f97316' },
       { kode: 'JNE', nama: 'JNE Express', warna: '#ef4444' },
+      { kode: 'CHOIR', nama: 'Choir Express', warna: '#a855f7' },
     ]
   }
 

@@ -21,8 +21,9 @@ const TIPE_COLOR: Record<string, string> = {
 const SUMBER_LABEL: Record<string, string> = {
   MANUAL: '✍️ Manual',
   INVENTARIS: '📦 Inventaris',
-  KURIR: '🚚 Kurir',
+  KURIR: '🚚 Lion Parcel',
   JNE: '📦 JNE',
+  CHOIR: '✈️ Choir Express',
   RECURRING: '🔁 Recurring',
   CLOSING: '🔒 Closing',
   PRIVE: '💸 Prive',

@@ -138,6 +138,8 @@ export default function HarianClient({
       lion_omzet: number
       jne_paket: number
       jne_omzet: number
+      choir_paket: number
+      choir_omzet: number
       total_paket: number
       total_omzet: number
       total_diskon: number
@@ -161,6 +163,8 @@ export default function HarianClient({
           lion_omzet: 0,
           jne_paket: 0,
           jne_omzet: 0,
+          choir_paket: 0,
+          choir_omzet: 0,
           total_paket: 0,
           total_omzet: 0,
           total_diskon: 0,
@@ -185,6 +189,11 @@ export default function HarianClient({
       } else if (r.kurir_kode === 'JNE') {
         mapByDate[d].jne_paket += pkt
         mapByDate[d].jne_omzet += omz
+      } else if (r.kurir_kode === 'CHOIR') {
+        mapByDate[d].choir_paket += pkt
+        mapByDate[d].choir_omzet += omz
+        mapByDate[d].pod_count += pod
+        mapByDate[d].cnx_count += cnx
       }
 
       mapByDate[d].total_paket += pkt
@@ -339,6 +348,17 @@ export default function HarianClient({
               }}
             >
               🔴 JNE Express
+            </button>
+            <button
+              onClick={() => updateFilter('kurir', 'CHOIR')}
+              style={{
+                background: selectedKurir === 'CHOIR' ? '#a855f7' : '#111827',
+                color: selectedKurir === 'CHOIR' ? '#fff' : '#94a3b8',
+                border: `1px solid ${selectedKurir === 'CHOIR' ? '#a855f7' : '#1e2433'}`,
+                borderRadius: 8, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+              }}
+            >
+              ✈️ Choir Express
             </button>
           </div>
         </div>
@@ -506,6 +526,12 @@ export default function HarianClient({
                             <span>{data.jne_paket} pkt ({formatCurrencyShort(data.jne_omzet)})</span>
                           </div>
                         )}
+                        {data.choir_omzet > 0 && (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, color: '#c084fc', fontSize: 11, marginTop: 2 }}>
+                            <span>Choir Express:</span>
+                            <span>{data.choir_paket} pkt ({formatCurrencyShort(data.choir_omzet)})</span>
+                          </div>
+                        )}
                       </div>
                     )
                   }}
@@ -622,9 +648,11 @@ export default function HarianClient({
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433' }}>Hari</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'center' }}>Lion (Pkt)</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'center' }}>JNE (Pkt)</th>
+                <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'center' }}>Choir (Pkt)</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'center' }}>Total Paket</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'right' }}>Omzet Lion</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'right' }}>Omzet JNE</th>
+                <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'right' }}>Omzet Choir</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'right' }}>Total Omzet</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'right' }}>Komisi Agen</th>
                 <th style={{ padding: '10px 16px', borderBottom: '1px solid #1e2433', textAlign: 'center' }}>Status</th>
@@ -663,6 +691,9 @@ export default function HarianClient({
                     <td style={{ padding: '10px 16px', textAlign: 'center', color: '#ef4444', fontWeight: 600 }}>
                       {row.jne_paket > 0 ? row.jne_paket : '-'}
                     </td>
+                    <td style={{ padding: '10px 16px', textAlign: 'center', color: '#c084fc', fontWeight: 600 }}>
+                      {row.choir_paket > 0 ? row.choir_paket : '-'}
+                    </td>
                     <td style={{ padding: '10px 16px', textAlign: 'center', fontWeight: 700, color: '#38bdf8' }}>
                       {row.total_paket}
                     </td>
@@ -671,6 +702,9 @@ export default function HarianClient({
                     </td>
                     <td style={{ padding: '10px 16px', textAlign: 'right', color: '#94a3b8' }}>
                       {row.jne_omzet > 0 ? formatCurrency(row.jne_omzet) : '-'}
+                    </td>
+                    <td style={{ padding: '10px 16px', textAlign: 'right', color: '#c084fc' }}>
+                      {row.choir_omzet > 0 ? formatCurrency(row.choir_omzet) : '-'}
                     </td>
                     <td style={{ padding: '10px 16px', textAlign: 'right', fontWeight: 700, color: '#f97316' }}>
                       {formatCurrency(row.total_omzet)}

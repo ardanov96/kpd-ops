@@ -71,6 +71,8 @@ export default function OverviewClient({
   recentTx,
   grandTotal,
   jneList = [],
+  choirList = [],
+  choirUploads = [],
   kurirList = [],
   initialTab = 'overview',
 }: {
@@ -78,6 +80,8 @@ export default function OverviewClient({
   recentTx: any[]
   grandTotal: any[]
   jneList?: any[]
+  choirList?: any[]
+  choirUploads?: any[]
   kurirList?: any[]
   initialTab?: string
 }) {
@@ -86,10 +90,11 @@ export default function OverviewClient({
   const [filterMode, setFilterMode] = useState<'bulan' | 'tahun'>('bulan')
   const [selectedPeriode, setSelectedPeriode] = useState('')
   const [selectedTahun, setSelectedTahun] = useState('')
-  const [overviewTableTab, setOverviewTableTab] = useState<'semua' | 'lion' | 'jne'>('semua')
+  const [overviewTableTab, setOverviewTableTab] = useState<'semua' | 'lion' | 'jne' | 'choir'>('semua')
 
   const isJneMode = selectedKurir === 'JNE'
   const isLionMode = selectedKurir === 'LION'
+  const isChoirMode = selectedKurir === 'CHOIR'
   const isAllKurir = !selectedKurir
 
   // Sinkronkan `initialTab` (dari query string) ke state tanpa useEffect.
@@ -122,13 +127,18 @@ export default function OverviewClient({
         map[d.kurir.kode] = { kode: d.kurir.kode, nama: d.kurir.nama, warna: d.kurir.warna || '#ef4444' }
       }
     })
+    choirList.forEach(d => {
+      if (d.kurir?.kode && !map[d.kurir.kode]) {
+        map[d.kurir.kode] = { kode: d.kurir.kode, nama: d.kurir.nama, warna: d.kurir.warna || '#a855f7' }
+      }
+    })
     return Object.values(map)
-  }, [grandTotal, jneList, kurirList])
+  }, [grandTotal, jneList, choirList, kurirList])
 
   const selectedKurirInfo = kurirOptions.find(k => k.kode === selectedKurir)
   const accentColor = selectedKurirInfo?.warna || '#f97316'
 
-  // Daftar tahun unik dari data transaksi & JNE
+  // Daftar tahun unik dari data transaksi, JNE, & Choir Express
   const tahunOptions = useMemo(() => {
     const set = new Set<string>()
     grandTotal.forEach(d => {
@@ -139,12 +149,32 @@ export default function OverviewClient({
       const yr = toDateStr(d.tanggal).slice(0, 4)
       if (yr && /^\d{4}$/.test(yr)) set.add(yr)
     })
+    choirList.forEach(d => {
+      const yr = toDateStr(d.tanggal).slice(0, 4)
+      if (yr && /^\d{4}$/.test(yr)) set.add(yr)
+    })
+    choirUploads.forEach(u => {
+      const yr = String(u.report_month || '').slice(0, 4)
+      if (yr && /^\d{4}$/.test(yr)) set.add(yr)
+    })
     summary.forEach(s => {
       const yr = String(s.periode || '').slice(0, 4)
       if (yr && /^\d{4}$/.test(yr)) set.add(yr)
     })
     return Array.from(set).sort((a, b) => b.localeCompare(a))
-  }, [grandTotal, jneList, summary])
+  }, [grandTotal, jneList, choirList, choirUploads, summary])
+
+  // Filter Choir Express berdasarkan kurir & periode / tahun
+  const filteredChoir = useMemo(() => {
+    if (selectedKurir && selectedKurir !== 'CHOIR') return []
+    let data = choirList
+    if (filterMode === 'bulan' && selectedPeriode) {
+      data = data.filter(d => toDateStr(d.tanggal).slice(0, 7) === selectedPeriode)
+    } else if (filterMode === 'tahun' && selectedTahun) {
+      data = data.filter(d => toDateStr(d.tanggal).slice(0, 4) === selectedTahun)
+    }
+    return data
+  }, [choirList, selectedKurir, filterMode, selectedPeriode, selectedTahun])
 
   // Filter JNE Packing List berdasarkan kurir & periode / tahun
   const filteredJne = useMemo(() => {
@@ -160,7 +190,7 @@ export default function OverviewClient({
 
   // Filter grandTotal (Lion Parcel / resi STT) berdasarkan kurir & periode / tahun
   const filteredGrandTotal = useMemo(() => {
-    if (selectedKurir && selectedKurir === 'JNE') return []
+    if (selectedKurir && (selectedKurir === 'JNE' || selectedKurir === 'CHOIR')) return []
     let data = selectedKurir ? grandTotal.filter(d => d.kurir?.kode === selectedKurir) : grandTotal
     if (filterMode === 'bulan' && selectedPeriode) {
       data = data.filter(d => toDateStr(d.tanggal).slice(0, 7) === selectedPeriode)
@@ -171,7 +201,7 @@ export default function OverviewClient({
   }, [grandTotal, selectedKurir, filterMode, selectedPeriode, selectedTahun])
 
   const filteredRecentTx = useMemo(() => {
-    if (selectedKurir && selectedKurir === 'JNE') return []
+    if (selectedKurir && (selectedKurir === 'JNE' || selectedKurir === 'CHOIR')) return []
     let data = selectedKurir ? recentTx.filter(d => d.kurir?.kode === selectedKurir) : recentTx
     if (filterMode === 'bulan' && selectedPeriode) {
       data = data.filter(d => toDateStr(d.tanggal).slice(0, 7) === selectedPeriode)
@@ -181,11 +211,11 @@ export default function OverviewClient({
     return data
   }, [recentTx, selectedKurir, filterMode, selectedPeriode, selectedTahun])
 
-  // Gabungan transaksi & dokumen terkini (Lion STT + JNE Packing List)
+  // Gabungan transaksi & dokumen terkini (Lion STT + JNE PL + Choir AWB)
   const recentCombined = useMemo(() => {
     const list: Array<{
       id: string
-      kurir_kode: 'LION' | 'JNE'
+      kurir_kode: 'LION' | 'JNE' | 'CHOIR'
       kurir_nama: string
       kurir_warna: string
       nomor_dokumen: string
@@ -201,8 +231,6 @@ export default function OverviewClient({
 
     filteredRecentTx.slice(0, 50).forEach((t: any, index: number) => {
       list.push({
-        // Fallback memakai index (bukan Math.random) supaya key React stabil
-        // antar-render dan tidak memicu remount komponen baris.
         id: `lion-${t.id || t.nomor_stt || `idx-${index}`}`,
         kurir_kode: 'LION',
         kurir_nama: 'Lion Parcel',
@@ -237,8 +265,25 @@ export default function OverviewClient({
       })
     })
 
+    filteredChoir.slice(0, 50).forEach((c: any, index: number) => {
+      list.push({
+        id: `choir-${c.id || c.airwaybill || `idx-${index}`}`,
+        kurir_kode: 'CHOIR',
+        kurir_nama: 'Choir Express',
+        kurir_warna: '#a855f7',
+        nomor_dokumen: c.airwaybill || '—',
+        tanggal: toDateStr(c.tanggal),
+        detail: [c.inferred_service || 'INTL', c.destination].filter(Boolean).join(' · ') || '—',
+        koli: 1,
+        berat: num(c.berat_kena_biaya) || num(c.actual_weight_kg) || 0,
+        status: c.status || 'PENDING',
+        total_biaya: num(c.total_biaya),
+        diskon: num(c.diskon_booking),
+      })
+    })
+
     return list.sort((a, b) => b.tanggal.localeCompare(a.tanggal)).slice(0, 25)
-  }, [filteredRecentTx, filteredJne])
+  }, [filteredRecentTx, filteredJne, filteredChoir])
 
   const filteredSummary = useMemo(() => {
     const selectedKurirNama = selectedKurir
@@ -300,20 +345,33 @@ export default function OverviewClient({
     const jneBelumLunasCount = filteredJne.filter(d => num(d.outstanding) > 0).length
     const jneTotalOutstanding = filteredJne.reduce((s, d) => s + num(d.outstanding), 0)
 
+    // Perhitungan Choir Express (Internasional)
+    const choirActive = filteredChoir.filter(d => !['CANCELLED', 'CANCEL', 'CNX', 'VOID'].includes(String(d.status || '').toUpperCase()))
+    const choirOmzet = choirActive.reduce((s, d) => s + num(d.total_biaya), 0)
+    const choirDiskon = choirActive.reduce((s, d) => s + num(d.diskon_booking), 0)
+    const choirAgentRate = choirActive.reduce((s, d) => s + num(d.agent_rate_idr), 0)
+    const choirWeight = choirActive.reduce((s, d) => s + num(d.berat_kena_biaya || d.actual_weight_kg), 0)
+    const choirActualWeight = choirActive.reduce((s, d) => s + num(d.actual_weight_kg), 0)
+    const choirCount = choirActive.length
+    const choirDelivered = choirActive.filter(d => String(d.status || '').toUpperCase() === 'DELIVERED').length
+    const choirVolumetricCount = choirActive.filter(d => d.match_confidence === 'VOLUMETRIC_INFERRED' || num(d.berat_kena_biaya) > num(d.actual_weight_kg)).length
+    const choirElectronicCount = choirActive.filter(d => d.inferred_category === 'ELECTRONIC').length
+    const choirNetProfit = choirDiskon
+
     // Agregasi Gabungan (Semua Kurir)
-    const totalOmzet = lionOmzet + jneOmzet
-    const totalDiskon = lionDiskon + jneDiskon
-    const totalKoli = lionKoli + jneTotalKoli
-    const totalPaket = filteredGrandTotal.length + jneTotalCnote
-    const netProfit = lionNetProfit + jneNetProfit
-    const totalWeight = lionWeight + jneTotalWeight
+    const totalOmzet = lionOmzet + jneOmzet + choirOmzet
+    const totalDiskon = lionDiskon + jneDiskon + choirDiskon
+    const totalKoli = lionKoli + jneTotalKoli + choirCount
+    const totalPaket = filteredGrandTotal.length + jneTotalCnote + choirCount
+    const netProfit = lionNetProfit + jneNetProfit + choirNetProfit
+    const totalWeight = lionWeight + jneTotalWeight + choirWeight
     const profitMargin = totalOmzet > 0 ? ((netProfit / totalOmzet) * 100).toFixed(1) : '0'
     const avgOmzetPerPaket = totalPaket > 0 ? Math.round(totalOmzet / totalPaket) : 0
     const avgDiskonPerPaket = totalPaket > 0 ? Math.round(totalDiskon / totalPaket) : 0
     const avgWeightPerPaket = totalPaket > 0 ? (totalWeight / totalPaket).toFixed(1) : '0'
     const avgKoliPerPaket = totalPaket > 0 ? (totalKoli / totalPaket).toFixed(1) : '0'
 
-    // Tren Harian (gabungan Lion STT dan JNE PL)
+    // Tren Harian (gabungan Lion STT, JNE PL, dan Choir AWB)
     const byDate: Record<string, { count: number; omzet: number }> = {}
     filteredRecentTx.forEach(d => {
       const dt = toDateStr(d.tanggal).slice(0, 10) || ''
@@ -327,6 +385,13 @@ export default function OverviewClient({
       if (!dt) return
       if (!byDate[dt]) byDate[dt] = { count: 0, omzet: 0 }
       byDate[dt].count += num(d.cnote_count) || 1
+      byDate[dt].omzet += num(d.total_biaya)
+    })
+    choirActive.forEach(d => {
+      const dt = toDateStr(d.tanggal).slice(0, 10) || ''
+      if (!dt) return
+      if (!byDate[dt]) byDate[dt] = { count: 0, omzet: 0 }
+      byDate[dt].count++
       byDate[dt].omzet += num(d.total_biaya)
     })
     const dailyTrend = Object.entries(byDate)
@@ -354,6 +419,16 @@ export default function OverviewClient({
         diskon: lionDiskon,
         penalty: totalPenalty,
       }]
+    } else if (selectedKurir === 'CHOIR') {
+      kurirSummaryList = [{
+        nama: 'Choir Express',
+        warna: '#a855f7',
+        paket: choirCount,
+        omzet: choirOmzet,
+        diskon: choirDiskon,
+        penalty: 0,
+        totalNet: choirAgentRate,
+      }]
     } else {
       kurirSummaryList = [
         {
@@ -374,8 +449,44 @@ export default function OverviewClient({
           plCount: jneTotalPL,
           totalNet: jneTotalNet,
         },
+        {
+          nama: 'Choir Express',
+          warna: '#a855f7',
+          paket: choirCount,
+          omzet: choirOmzet,
+          diskon: choirDiskon,
+          penalty: 0,
+          totalNet: choirAgentRate,
+        },
       ].filter(k => k.paket > 0 || k.omzet > 0)
     }
+
+    // Breakdown Choir per Negara & Top Repeat Shippers
+    const choirCountryMap: Record<string, { country: string; count: number; weight: number; agentRate: number; publishRate: number; commission: number }> = {}
+    const choirShipperMap: Record<string, { name: string; count: number; weight: number; publishRate: number }> = {}
+    choirActive.forEach(c => {
+      const dest = String(c.destination || 'UNKNOWN').toUpperCase()
+      if (!choirCountryMap[dest]) choirCountryMap[dest] = { country: dest, count: 0, weight: 0, agentRate: 0, publishRate: 0, commission: 0 }
+      choirCountryMap[dest].count++
+      choirCountryMap[dest].weight += num(c.actual_weight_kg)
+      choirCountryMap[dest].agentRate += num(c.agent_rate_idr)
+      choirCountryMap[dest].publishRate += num(c.total_biaya)
+      choirCountryMap[dest].commission += num(c.diskon_booking)
+
+      const sh = String(c.shipper_name || '').trim().toUpperCase()
+      if (sh) {
+        if (!choirShipperMap[sh]) choirShipperMap[sh] = { name: sh, count: 0, weight: 0, publishRate: 0 }
+        choirShipperMap[sh].count++
+        choirShipperMap[sh].weight += num(c.actual_weight_kg)
+        choirShipperMap[sh].publishRate += num(c.total_biaya)
+      }
+    })
+    const choirByCountry = Object.values(choirCountryMap)
+      .map(v => ({ ...v, marginPct: v.publishRate > 0 ? +((v.commission / v.publishRate) * 100).toFixed(1) : 0 }))
+      .sort((a, b) => b.count - a.count)
+    const choirTopShippers = Object.values(choirShipperMap)
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6)
 
     const produkCount: Record<string, number> = {}
     nonCNX.forEach(d => {
@@ -390,6 +501,11 @@ export default function OverviewClient({
         kotaCount[kota] = (kotaCount[kota] || 0) + 1
       }
     })
+    choirActive.forEach(d => {
+      if (d.destination) {
+        kotaCount[d.destination] = (kotaCount[d.destination] || 0) + 1
+      }
+    })
     const top3Kota = Object.entries(kotaCount).sort((a, b) => b[1] - a[1]).slice(0, 3)
 
     return {
@@ -397,10 +513,12 @@ export default function OverviewClient({
       lionOmzet, lionDiskon, lionKoli, lionWeight, lionNetProfit, podRate, podCount, totalPenalty, penaltyCount,
       jneOmzet, jneDiskon, jneNetProfit, jneTotalNet, jneTotalCnote, jneTotalKoli, jneTotalWeight,
       jneTotalPL, jneLunasCount, jneBelumLunasCount, jneTotalOutstanding,
+      choirOmzet, choirDiskon, choirAgentRate, choirWeight, choirActualWeight, choirCount, choirDelivered,
+      choirVolumetricCount, choirElectronicCount, choirNetProfit, choirByCountry, choirTopShippers,
       totalWeight, profitMargin, avgOmzetPerPaket, avgDiskonPerPaket, avgWeightPerPaket, avgKoliPerPaket,
       dailyTrend, kurirSummary: kurirSummaryList, produkTerpopuler, top3Kota
     }
-  }, [filteredGrandTotal, filteredJne, filteredRecentTx, filteredSummary, nonCNX, selectedKurir])
+  }, [filteredGrandTotal, filteredJne, filteredChoir, filteredRecentTx, filteredSummary, nonCNX, selectedKurir])
 
   const maxKurirOmzet = Math.max(...stats.kurirSummary.map((k: any) => k.omzet), 1)
 
@@ -438,6 +556,28 @@ export default function OverviewClient({
       map[p].jneOutstanding += num(j.outstanding)
     })
 
+    // Sertakan bulan 0 transaksi Choir Express agar grafik time-series tidak bolong
+    if (!selectedKurir || selectedKurir === 'CHOIR') {
+      choirUploads.forEach(u => {
+        const p = String(u.report_month || '').slice(0, 7)
+        if (!p) return
+        if (filterMode === 'bulan' && selectedPeriode && p !== selectedPeriode) return
+        if (filterMode === 'tahun' && selectedTahun && p.slice(0, 4) !== selectedTahun) return
+        if (!map[p]) map[p] = { periode: p, omzet: 0, paket: 0, pod: 0, total: 0, diskon: 0, lionOmzet: 0, jneOmzet: 0, jnePL: 0, jneNet: 0, jneOutstanding: 0 }
+      })
+    }
+
+    filteredChoir.forEach(c => {
+      const p = String(c.tanggal || '').slice(0, 7)
+      if (!p) return
+      if (!map[p]) map[p] = { periode: p, omzet: 0, paket: 0, pod: 0, total: 0, diskon: 0, lionOmzet: 0, jneOmzet: 0, jnePL: 0, jneNet: 0, jneOutstanding: 0 }
+      map[p].omzet += num(c.total_biaya)
+      map[p].paket++
+      map[p].total++
+      map[p].diskon += num(c.diskon_booking)
+      if (String(c.status || '').toUpperCase() === 'DELIVERED') map[p].pod++
+    })
+
     return Object.values(map)
       .sort((a, b) => a.periode.localeCompare(b.periode))
       .map(d => {
@@ -453,9 +593,9 @@ export default function OverviewClient({
           podRate: d.total > 0 ? +((d.pod / d.total) * 100).toFixed(1) : 0,
         }
       })
-  }, [filteredGrandTotal, filteredJne])
+  }, [filteredGrandTotal, filteredJne, filteredChoir, choirUploads, selectedKurir, filterMode, selectedPeriode, selectedTahun])
 
-  // ── Tab 5: Top Kota (Analitik) ──
+  // ── Tab 5: Top Kota / Negara Tujuan (Analitik) ──
   const kotaData = useMemo(() => {
     const map: Record<string, { kota: string; jumlah: number; omzet: number }> = {}
     nonCNX.forEach(t => {
@@ -464,14 +604,21 @@ export default function OverviewClient({
       map[kota].jumlah++
       map[kota].omzet += num(t.total_biaya)
     })
+    filteredChoir.forEach(c => {
+      const dest = c.destination || '—'
+      if (!map[dest]) map[dest] = { kota: dest, jumlah: 0, omzet: 0 }
+      map[dest].jumlah++
+      map[dest].omzet += num(c.total_biaya)
+    })
     return Object.values(map).sort((a, b) => b.jumlah - a.jumlah).slice(0, 10)
-  }, [nonCNX])
+  }, [nonCNX, filteredChoir])
 
   // ── Tab 6: Analisis Berat (Analitik) ──
   const beratData = useMemo(() => {
     const allRows: { weight: number; omzet: number }[] = [
       ...nonCNX.map(t => ({ weight: num(t.berat_kena_biaya), omzet: num(t.total_biaya) })),
       ...filteredJne.map(j => ({ weight: num(j.berat_kena_biaya), omzet: num(j.total_biaya) })),
+      ...filteredChoir.map(c => ({ weight: num(c.berat_kena_biaya || c.actual_weight_kg), omzet: num(c.total_biaya) })),
     ]
     const total = allRows.length || 1
     return BERAT_BUCKET.map(b => {
@@ -486,7 +633,7 @@ export default function OverviewClient({
         pct: allRows.length > 0 ? +((rows.length / allRows.length) * 100).toFixed(1) : 0,
       }
     })
-  }, [nonCNX, filteredJne])
+  }, [nonCNX, filteredJne, filteredChoir])
 
   // ── Tab 7: Heatmap Hari (Analitik) ──
   const heatmapData = useMemo(() => {
@@ -504,8 +651,14 @@ export default function OverviewClient({
       map[day].jumlah += num(j.cnote_count) || 1
       map[day].omzet += num(j.total_biaya)
     })
+    filteredChoir.forEach(c => {
+      const d = new Date(c.tanggal)
+      const day = isNaN(d.getDay()) ? 0 : d.getDay()
+      map[day].jumlah++
+      map[day].omzet += num(c.total_biaya)
+    })
     return Object.values(map)
-  }, [nonCNX, filteredJne])
+  }, [nonCNX, filteredJne, filteredChoir])
 
   const maxHari = Math.max(...heatmapData.map(h => h.jumlah), 1)
 
@@ -698,7 +851,9 @@ export default function OverviewClient({
               ? `${stats.jneTotalPL} packing list (${stats.jneTotalCnote} conote)`
               : isLionMode
               ? `${filteredGrandTotal.length} resi (${stats.lionKoli} koli)`
-              : `${stats.totalPaket.toLocaleString('id-ID')} kiriman (${filteredGrandTotal.length} resi Lion, ${stats.jneTotalCnote} conote JNE)`}
+              : isChoirMode
+              ? `${stats.choirCount} AWB internasional (${stats.choirActualWeight.toLocaleString('id-ID')} kg aktual)`
+              : `${stats.totalPaket.toLocaleString('id-ID')} kiriman (${filteredGrandTotal.length} Lion, ${stats.jneTotalCnote} JNE, ${stats.choirCount} Choir)`}
           </div>
         </div>
       </div>
@@ -737,7 +892,9 @@ export default function OverviewClient({
               ? `— Menyaring ${stats.jneTotalPL} packing list (${stats.jneTotalCnote} conote, ${stats.jneTotalKoli} koli, ${stats.jneTotalWeight.toLocaleString('id-ID')} kg)`
               : isLionMode
               ? `— Menyaring ${filteredGrandTotal.length} transaksi (${nonCNX.length} aktif, excl. CNX)`
-              : `— Menyaring ${stats.totalPaket.toLocaleString('id-ID')} total kiriman (${filteredGrandTotal.length} resi Lion, ${stats.jneTotalCnote} conote JNE)`}
+              : isChoirMode
+              ? `— Menyaring ${stats.choirCount} pengiriman internasional (${stats.choirActualWeight.toLocaleString('id-ID')} kg aktual / ${stats.choirWeight.toLocaleString('id-ID')} kg chargeable)`
+              : `— Menyaring ${stats.totalPaket.toLocaleString('id-ID')} total kiriman (${filteredGrandTotal.length} Lion, ${stats.jneTotalCnote} JNE, ${stats.choirCount} Choir)`}
           </span>
         </div>
       )}
@@ -750,28 +907,28 @@ export default function OverviewClient({
             <KpiCard
               label="Total Omzet (Gross)"
               value={formatCurrencyShort(stats.totalOmzet)}
-              sub={`Lion: ${formatCurrencyShort(stats.lionOmzet)} · JNE: ${formatCurrencyShort(stats.jneOmzet)}`}
+              sub={`Lion: ${formatCurrencyShort(stats.lionOmzet)} · JNE: ${formatCurrencyShort(stats.jneOmzet)} · Choir: ${formatCurrencyShort(stats.choirOmzet)}`}
               icon="💰"
               color="#f97316"
             />
             <KpiCard
               label="Total Kiriman"
               value={`${stats.totalPaket.toLocaleString('id-ID')} kiriman`}
-              sub={`Lion: ${filteredGrandTotal.length.toLocaleString('id-ID')} resi · JNE: ${stats.jneTotalCnote.toLocaleString('id-ID')} conote`}
+              sub={`Lion: ${filteredGrandTotal.length.toLocaleString('id-ID')} · JNE: ${stats.jneTotalCnote.toLocaleString('id-ID')} · Choir: ${stats.choirCount.toLocaleString('id-ID')}`}
               icon="📦"
               color="#3b82f6"
             />
             <KpiCard
               label="Total Koli"
               value={`${stats.totalKoli.toLocaleString('id-ID')} koli`}
-              sub={`Lion: ${stats.lionKoli.toLocaleString('id-ID')} · JNE: ${stats.jneTotalKoli.toLocaleString('id-ID')} koli`}
+              sub={`Lion: ${stats.lionKoli.toLocaleString('id-ID')} · JNE: ${stats.jneTotalKoli.toLocaleString('id-ID')} · Choir: ${stats.choirCount.toLocaleString('id-ID')}`}
               icon="🧰"
               color="#06b6d4"
             />
             <KpiCard
               label="Total Komisi / Diskon"
               value={formatCurrencyShort(stats.totalDiskon)}
-              sub={`Lion: ${formatCurrencyShort(stats.lionDiskon)} · JNE: ${formatCurrencyShort(stats.jneDiskon)}`}
+              sub={`Lion: ${formatCurrencyShort(stats.lionDiskon)} · JNE: ${formatCurrencyShort(stats.jneDiskon)} · Choir: ${formatCurrencyShort(stats.choirDiskon)}`}
               icon="🏷️"
               color="#a855f7"
             />
@@ -782,7 +939,7 @@ export default function OverviewClient({
             <KpiCard
               label="Net Profit Bersih"
               value={formatCurrencyShort(stats.netProfit)}
-              sub={`Lion: ${formatCurrencyShort(stats.lionNetProfit)} · JNE: ${formatCurrencyShort(stats.jneNetProfit)}`}
+              sub={`Lion: ${formatCurrencyShort(stats.lionNetProfit)} · JNE: ${formatCurrencyShort(stats.jneNetProfit)} · Choir: ${formatCurrencyShort(stats.choirNetProfit)}`}
               icon="💹"
               color={stats.netProfit >= 0 ? "#22c55e" : "#ef4444"}
             />
@@ -888,6 +1045,84 @@ export default function OverviewClient({
                   {stats.jneBelumLunasCount > 0 ? `${stats.jneBelumLunasCount} PL belum lunas` : 'Semua PL telah lunas'}
                 </div>
               </div>
+            </div>
+          </div>
+        </>
+      ) : isChoirMode ? (
+        <>
+          {/* KPI Baris 1: Khusus Choir Express (Internasional) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 16 }}>
+            <KpiCard
+              label="Est. Omzet (Publish Rate)"
+              value={formatCurrencyShort(stats.choirOmzet)}
+              sub={`Biaya Agen (COGS): ${formatCurrencyShort(stats.choirAgentRate)}`}
+              icon="💰"
+              color="#a855f7"
+            />
+            <KpiCard
+              label="Total Pengiriman (AWB)"
+              value={`${stats.choirCount.toLocaleString('id-ID')} AWB`}
+              sub={`${stats.choirByCountry.length} negara tujuan · ${choirUploads.length} bulan terupload`}
+              icon="✈️"
+              color="#3b82f6"
+            />
+            <KpiCard
+              label="Delivery Success Rate"
+              value={`${stats.choirCount > 0 ? ((stats.choirDelivered / stats.choirCount) * 100).toFixed(1) : '0.0'}%`}
+              sub={`${stats.choirDelivered} dari ${stats.choirCount} AWB berstatus DELIVERED`}
+              icon="✅"
+              color="#22c55e"
+            />
+            <KpiCard
+              label="Est. Komisi Agen (Net Profit)"
+              value={formatCurrencyShort(stats.choirNetProfit)}
+              sub={`Margin rata-rata: ${stats.choirOmzet > 0 ? ((stats.choirNetProfit / stats.choirOmzet) * 100).toFixed(1) : '0.0'}% (Akun 4100)`}
+              icon="💹"
+              color="#22c55e"
+            />
+          </div>
+
+          {/* KPI Baris 2: Khusus Choir Express */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginBottom: 24 }}>
+            <KpiCard
+              label="Total Biaya Agen (COGS)"
+              value={formatCurrencyShort(stats.choirAgentRate)}
+              sub="Nilai eksak kolom Ongkir yang disetor ke Choir Express"
+              icon="💳"
+              color="#f97316"
+            />
+            <KpiCard
+              label="Berat Aktual / Chargeable"
+              value={`${stats.choirActualWeight.toLocaleString('id-ID')} / ${stats.choirWeight.toLocaleString('id-ID')} kg`}
+              sub={`Rata ${stats.choirCount > 0 ? (stats.choirActualWeight / stats.choirCount).toFixed(2) : '0'} kg/paket · ${stats.choirVolumetricCount} volumetrik`}
+              icon="⚖️"
+              color="#f59e0b"
+            />
+            <KpiCard
+              label="Paket Electronic & Volumetrik"
+              value={`${stats.choirElectronicCount} Elec · ${stats.choirVolumetricCount} Vol`}
+              sub="Surcharge Electronic +Rp 25rb/paket komisi flat"
+              icon="⚡"
+              color="#06b6d4"
+            />
+            <div className="card" style={{ padding: '18px 20px', position: 'relative', overflow: 'hidden' }}>
+              <div style={{ position: 'absolute', top: 0, left: 0, width: 4, height: 100 + '%', background: '#a855f7', borderRadius: '14px 0 0 14px' }} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
+                <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Top 3 Negara Tujuan</div>
+                <div style={{ fontSize: 20 }}>🌍</div>
+              </div>
+              {stats.choirByCountry.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#475569' }}>—</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {stats.choirByCountry.slice(0, 3).map((c: any, i: number) => (
+                    <div key={c.country} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: '#f1f5f9' }}>{i + 1}. {c.country}</span>
+                      <span style={{ fontSize: 11, color: '#22c55e', fontWeight: 700 }}>{c.count} pkt ({c.marginPct}%)</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </>
@@ -1156,6 +1391,80 @@ export default function OverviewClient({
             )}
           </div>
 
+          {/* Choir Express International Insights (saat mode Choir aktif atau ada data Choir) */}
+          {isChoirMode && (
+            <div className="card" style={{ padding: 20, gridColumn: '1 / -1', border: '1px solid #a855f740' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 800, color: '#c084fc' }}>✈️ Analitik Internasional Choir Express</div>
+                  <div style={{ fontSize: 11, color: '#64748b', marginTop: 2 }}>
+                    Profitabilitas per Negara Destinasi, Indikator Volumetrik/Electronic, &amp; Top Repeat Shippers
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', fontSize: 11 }}>
+                  <span style={{ background: '#3b82f620', color: '#60a5fa', padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
+                    📦 Volumetrik: {stats.choirCount > 0 ? ((stats.choirVolumetricCount / stats.choirCount) * 100).toFixed(1) : '0'}% ({stats.choirVolumetricCount} pkt)
+                  </span>
+                  <span style={{ background: '#f59e0b20', color: '#fbbf24', padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
+                    ⚡ Electronic: {stats.choirCount > 0 ? ((stats.choirElectronicCount / stats.choirCount) * 100).toFixed(1) : '0'}% ({stats.choirElectronicCount} pkt)
+                  </span>
+                  <span style={{ background: '#22c55e20', color: '#22c55e', padding: '4px 10px', borderRadius: 6, fontWeight: 700 }}>
+                    ✓ Delivered: {stats.choirCount > 0 ? ((stats.choirDelivered / stats.choirCount) * 100).toFixed(1) : '0'}%
+                  </span>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+                {/* Breakdown Negara & Margin */}
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 10 }}>🌍 Breakdown Destinasi &amp; Margin</div>
+                  {stats.choirByCountry.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#475569', padding: '16px 0' }}>Belum ada pengiriman Choir Express.</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {stats.choirByCountry.map((c: any) => (
+                        <div key={c.country} style={{ background: '#0d111c', border: '1px solid #1e2433', borderRadius: 8, padding: '10px 12px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                            <span style={{ fontWeight: 700, color: '#f1f5f9', fontSize: 13 }}>{c.country}</span>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: '#22c55e' }}>
+                              Komisi {formatCurrencyShort(c.commission)} ({c.marginPct}%)
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#64748b' }}>
+                            <span>{c.count} paket · {c.weight} kg aktual</span>
+                            <span>Agent {formatCurrencyShort(c.agentRate)} → Pub {formatCurrencyShort(c.publishRate)}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Top Repeat Shippers */}
+                <div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: '#94a3b8', marginBottom: 10 }}>🏆 Top Repeat Shippers</div>
+                  {stats.choirTopShippers.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#475569', padding: '16px 0' }}>Belum ada data pengirim.</div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {stats.choirTopShippers.map((sh: any, idx: number) => (
+                        <div key={sh.name} style={{ background: '#0d111c', border: '1px solid #1e2433', borderRadius: 8, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: '#e2e8f0' }}>#{idx + 1} {sh.name}</div>
+                            <div style={{ fontSize: 11, color: '#64748b' }}>{sh.count} kiriman · {sh.weight} kg</div>
+                          </div>
+                          <div style={{ fontSize: 12, fontWeight: 700, color: '#c084fc' }}>
+                            {formatCurrencyShort(sh.publishRate)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Transaksi / Packing List Terkini */}
           <div className="card" style={{ padding: 20, gridColumn: '1 / -1' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
@@ -1164,9 +1473,11 @@ export default function OverviewClient({
                   ? '📋 Rekapitulasi Packing List JNE Terkini'
                   : isLionMode
                   ? '🦁 Resi Lion Parcel Terkini'
+                  : isChoirMode
+                  ? '✈️ Pengiriman Internasional Choir Express Terkini'
                   : '🕐 Transaksi & Dokumen Terbaru'}
               </div>
-              {!selectedKurir && (filteredJne.length > 0 || filteredRecentTx.length > 0) && (
+              {!selectedKurir && (filteredJne.length > 0 || filteredRecentTx.length > 0 || filteredChoir.length > 0) && (
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                   <button
                     onClick={() => setOverviewTableTab('semua')}
@@ -1201,12 +1512,69 @@ export default function OverviewClient({
                   >
                     📋 Packing List JNE ({filteredJne.length})
                   </button>
+                  <button
+                    onClick={() => setOverviewTableTab('choir')}
+                    style={{
+                      background: overviewTableTab === 'choir' ? '#a855f7' : '#1e2433',
+                      color: overviewTableTab === 'choir' ? '#fff' : '#94a3b8',
+                      border: 'none', borderRadius: 6, padding: '5px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+                    ✈️ Choir Express ({filteredChoir.length})
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* Render Table: JNE PL vs Lion STT vs Combined */}
-            {(isJneMode || (!selectedKurir && overviewTableTab === 'jne')) ? (
+            {/* Render Table: JNE PL vs Lion STT vs Choir AWB vs Combined */}
+            {(isChoirMode || (!selectedKurir && overviewTableTab === 'choir')) ? (
+              /* TABEL PENGIRIMAN CHOIR EXPRESS */
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: '#0d111c' }}>
+                      {['Airwaybill', 'Tanggal', 'Tujuan (Zona)', 'Layanan / Kategori', 'Berat', 'Agent Rate', 'Est. Publish', 'Est. Komisi', 'Status'].map(h => (
+                        <th key={h} style={{ padding: '10px 16px', textAlign: 'left', color: '#64748b', fontWeight: 600, borderBottom: '1px solid #1e2433' }}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredChoir.length === 0 ? (
+                      <tr><td colSpan={9} style={{ padding: '32px 0', textAlign: 'center', color: '#475569' }}>Belum ada data Choir Express.</td></tr>
+                    ) : filteredChoir.slice(0, 15).map((c: any) => (
+                      <tr key={c.id || c.airwaybill} style={{ borderBottom: '1px solid #1e2433' }}
+                        onMouseEnter={e => (e.currentTarget.style.background = '#1e243330')}
+                        onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
+                        <td style={{ padding: '10px 16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span style={{
+                              background: '#a855f720', color: '#c084fc', border: '1px solid #a855f750',
+                              padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 800,
+                            }}>CHOIR</span>
+                            <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#f1f5f9' }}>{c.airwaybill}</span>
+                          </div>
+                        </td>
+                        <td style={{ padding: '10px 16px', color: '#94a3b8' }}>{toDateStr(c.tanggal)}</td>
+                        <td style={{ padding: '10px 16px', color: '#e2e8f0', fontWeight: 600 }}>{c.destination} <span style={{ fontSize: 10, color: '#a855f7' }}>({c.zone})</span></td>
+                        <td style={{ padding: '10px 16px', color: '#94a3b8' }}>{c.inferred_service || '—'} · {c.inferred_category || '—'}</td>
+                        <td style={{ padding: '10px 16px', color: '#94a3b8' }}>{num(c.actual_weight_kg)} kg {num(c.berat_kena_biaya) > num(c.actual_weight_kg) ? `→ ${num(c.berat_kena_biaya)} kg` : ''}</td>
+                        <td style={{ padding: '10px 16px', color: '#f97316', fontWeight: 600 }}>{formatCurrencyShort(num(c.agent_rate_idr))}</td>
+                        <td style={{ padding: '10px 16px', color: '#c084fc', fontWeight: 700 }}>{c.estimated_publish_rate_idr != null ? formatCurrencyShort(num(c.estimated_publish_rate_idr)) : '—'}</td>
+                        <td style={{ padding: '10px 16px', color: '#22c55e', fontWeight: 700 }}>{formatCurrencyShort(num(c.diskon_booking))}</td>
+                        <td style={{ padding: '10px 16px' }}>
+                          <span style={{
+                            background: c.status === 'DELIVERED' ? '#22c55e20' : '#f59e0b20',
+                            color: c.status === 'DELIVERED' ? '#22c55e' : '#f59e0b',
+                            padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                          }}>{c.status}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (isJneMode || (!selectedKurir && overviewTableTab === 'jne')) ? (
               /* TABEL PACKING LIST JNE */
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -1320,12 +1688,12 @@ export default function OverviewClient({
                         <td style={{ padding: '10px 16px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             <span style={{
-                              background: r.kurir_kode === 'LION' ? '#f9731620' : '#ef444420',
-                              color: r.kurir_kode === 'LION' ? '#f97316' : '#ef4444',
-                              border: `1px solid ${r.kurir_kode === 'LION' ? '#f9731640' : '#ef444440'}`,
+                              background: r.kurir_kode === 'LION' ? '#f9731620' : r.kurir_kode === 'CHOIR' ? '#a855f720' : '#ef444420',
+                              color: r.kurir_kode === 'LION' ? '#f97316' : r.kurir_kode === 'CHOIR' ? '#c084fc' : '#ef4444',
+                              border: `1px solid ${r.kurir_kode === 'LION' ? '#f9731640' : r.kurir_kode === 'CHOIR' ? '#a855f740' : '#ef444440'}`,
                               padding: '2px 6px', borderRadius: 4, fontSize: 10, fontWeight: 800, whiteSpace: 'nowrap'
                             }}>
-                              {r.kurir_kode === 'LION' ? 'STT LION' : 'PL JNE'}
+                              {r.kurir_kode === 'LION' ? 'STT LION' : r.kurir_kode === 'CHOIR' ? 'AWB CHOIR' : 'PL JNE'}
                             </span>
                             <span style={{ fontFamily: 'monospace', fontWeight: 700, color: '#f1f5f9' }}>{r.nomor_dokumen}</span>
                           </div>
@@ -1344,6 +1712,15 @@ export default function OverviewClient({
                         <td style={{ padding: '10px 16px' }}>
                           {r.kurir_kode === 'LION' ? (
                             <span style={{ color: STATUS_COLOR[r.status] || '#64748b', fontWeight: 700, fontSize: 12 }}>{r.status}</span>
+                          ) : r.kurir_kode === 'CHOIR' ? (
+                            <span style={{
+                              background: r.status === 'DELIVERED' ? '#22c55e20' : ['CANCELLED', 'CANCEL', 'CNX', 'VOID'].includes(r.status) ? '#ef444420' : '#f59e0b20',
+                              color: r.status === 'DELIVERED' ? '#22c55e' : ['CANCELLED', 'CANCEL', 'CNX', 'VOID'].includes(r.status) ? '#ef4444' : '#f59e0b',
+                              border: `1px solid ${r.status === 'DELIVERED' ? '#22c55e50' : ['CANCELLED', 'CANCEL', 'CNX', 'VOID'].includes(r.status) ? '#ef444450' : '#f59e0b50'}`,
+                              padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 700,
+                            }}>
+                              {r.status === 'DELIVERED' ? '✓ DELIVERED' : r.status}
+                            </span>
                           ) : (
                             <span style={{
                               background: r.is_lunas ? '#22c55e20' : '#ef444420',

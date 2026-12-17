@@ -30,14 +30,15 @@ export async function GET() {
 
     let res = await query('SELECT * FROM kurir ORDER BY nama ASC')
 
-    // 2. Jika database kurir masih kosong, otomatis seed 2 default franchise (LION & JNE)
+    // 2. Jika database kurir masih kosong, otomatis seed default franchise (LION, JNE, CHOIR)
     if (res.rows.length === 0) {
       try {
         await query(`
           INSERT INTO kurir (id, kode, nama, warna, portal_url, keterangan, aktif)
           VALUES
             ('00000000-0000-0000-0000-000000000010', 'LION', 'Lion Parcel', '#f97316', 'https://genesis.lionparcel.com', 'Franchise Ekspedisi Lion Parcel (Genesis)', true),
-            ('00000000-0000-0000-0000-000000000020', 'JNE', 'JNE Express', '#ef4444', 'https://myjne.jne.co.id', 'Franchise Ekspedisi JNE Express (MyJNE)', true)
+            ('00000000-0000-0000-0000-000000000020', 'JNE', 'JNE Express', '#ef4444', 'https://myjne.jne.co.id', 'Franchise Ekspedisi JNE Express (MyJNE)', true),
+            ('00000000-0000-0000-0000-000000000030', 'CHOIR', 'Choir Express', '#a855f7', 'https://choirexpress.com', 'Franchise Ekspedisi Internasional Choir Express (CA46159)', true)
           ON CONFLICT (kode) DO UPDATE SET
             nama = EXCLUDED.nama,
             warna = EXCLUDED.warna,

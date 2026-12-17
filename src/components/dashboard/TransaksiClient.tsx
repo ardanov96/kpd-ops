@@ -20,7 +20,9 @@ const fmtBerat = (val: any): string => {
 }
 
 const STATUS_COLOR: Record<string, string> = {
-  POD: '#22c55e', CNX: '#ef4444', PENDING: '#f59e0b', TRANSIT: '#3b82f6', RETURN: '#a855f7'
+  POD: '#22c55e', DELIVERED: '#22c55e', LUNAS: '#22c55e',
+  CNX: '#ef4444', CANCELLED: '#ef4444', BELUM_LUNAS: '#ef4444',
+  PENDING: '#f59e0b', TRANSIT: '#3b82f6', RETURN: '#a855f7',
 }
 
 export default function TransaksiClient({
@@ -155,6 +157,17 @@ export default function TransaksiClient({
           }}
         >
           📋 JNE Express (Packing List) ➔
+        </button>
+        <button
+          onClick={() => updateFilter('kurir', 'CHOIR')}
+          style={{
+            background: '#1e2433',
+            color: '#c084fc',
+            border: '1px solid #a855f760',
+            borderRadius: 8, padding: '7px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
+          }}
+        >
+          ✈️ Choir Express (Internasional) ➔
         </button>
       </div>
 

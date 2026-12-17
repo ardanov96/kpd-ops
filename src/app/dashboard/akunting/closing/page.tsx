@@ -46,7 +46,7 @@ export default async function AkuntingClosingPage({
     existing = exRes.rows[0] || null
 
     const histRes = await query(
-      'SELECT * FROM periode_closing WHERE outlet_id = $1 ORDER BY periode DESC LIMIT 12',
+      'SELECT * FROM periode_closing WHERE outlet_id = $1 ORDER BY periode DESC LIMIT 60',
       [outlet.id]
     )
     history = histRes.rows
